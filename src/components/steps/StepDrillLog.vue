@@ -468,6 +468,7 @@ import { fmtDate, fmtDisplayDate, fnum, I } from '../format.js';
 import Card from '../Card.vue';
 import Field from '../Field.vue';
 import Bar from '../Bar.vue';
+import { PATTERN_RE, canonicalPatternId, parsePatternId } from '../patternId.js';
 import { useDrillLogStore } from '../../stores/DrillLog.stores.ts';
 import { usePatternsStore } from '../../stores/Patterns.stores.ts';
 import { useRigsStore } from '../../stores/Rigs.stores.ts';
@@ -899,8 +900,6 @@ const importStep        = ref(1);    // 1 = preview, 2 = edit new patterns
 
 const notifications = computed(() => notifStore.notifications);
 
-const PARTS_RE = /^([A-Z]+[0-9]+[A-Z]*)_([0-9]+)RL_([0-9]+(?:\.[0-9]+)?)M_[0-9]+_([A-Z0-9]+(?:_[A-Z0-9]+)*)$/;
-
 const COL_ALIASES = {
   pattern_id:        ['pattern_name','pattern_id','pattern id','patternid','pattern','pid','work description','work_description','description','รหัส pattern','รหัส'],
   work_date:         ['date','work_date','work date','วันที่','วัน'],
@@ -944,8 +943,8 @@ function validateImportRow(row, week) {
 }
 
 function patternPartsFromId(patternId) {
-  const m = String(patternId || '').toUpperCase().match(PARTS_RE);
-  if (m) return { pit_name: m[1], rl_level: +m[2], bench_height_m: +m[3], pattern_type: m[4] };
+  const parts = parsePatternId(patternId);
+  if (parts) return parts;
   const pit = String(patternId || '').split('_')[0].toUpperCase();
   return { pit_name: pit || 'UNKNOWN', rl_level: 0, bench_height_m: 0, pattern_type: 'TRI' };
 }
@@ -995,7 +994,7 @@ async function onXlsxChange(event) {
     // auto-detect pattern_id: สแกน column ที่มีค่าตรงกับ format Pattern ID
     if (!colMap.pattern_id) {
       const autoKey = headerKeys.find(k =>
-        raw.slice(0, 5).some(r => PARTS_RE.test(String(r[k] || '').trim().toUpperCase()))
+        raw.slice(0, 5).some(r => PATTERN_RE.test(canonicalPatternId(r[k])))
       );
       if (autoKey) {
         colMap.pattern_id = autoKey;
@@ -1012,7 +1011,7 @@ async function onXlsxChange(event) {
     );
 
     const rows = raw.map((r, i) => {
-      const patId = String(r[colMap.pattern_id] || '').trim().toUpperCase();
+      const patId = canonicalPatternId(r[colMap.pattern_id]);
       if (!patId) return null;
       const smuS = colMap.smu_start ? Number(r[colMap.smu_start] || 0) : 0;
       const smuE = colMap.smu_end   ? Number(r[colMap.smu_end]   || 0) : 0;

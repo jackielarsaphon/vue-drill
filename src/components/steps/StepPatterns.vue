@@ -232,6 +232,7 @@
               </button>
               <span style="margin-left: 12px; font-size: 11px">
                 Format: <span class="mono">PIT_RL_BENCH_SEQ_TYPE</span>
+                · หลายชั้น: <span class="mono">5M_&amp;_10M</span>
               </span>
             </td>
           </tr>
@@ -260,6 +261,7 @@ import { storeToRefs } from 'pinia';
 import { fmtDisplayDate, fnum, I } from '../format.js';
 import Card from '../Card.vue';
 import { PATTERN_RE, PATTERN_TYPES, extractPlanRowsFromPdf, extractPlanRowsFromExcel } from '../planImport.js';
+import { canonicalPatternId, parsePatternId } from '../patternId.js';
 import { usePatternsStore } from '../../stores/Patterns.stores.ts';
 import { useDrillLogStore } from '../../stores/DrillLog.stores.ts';
 
@@ -417,25 +419,15 @@ function normalizePitName(value) {
   return String(value || '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
-function parsePatternId(patternId) {
-  const match = String(patternId || '').match(/^([A-Z]+[0-9]+[A-Z]*)_([0-9]+)RL_([0-9]+(?:\.[0-9]+)?)M_([0-9]+)_([A-Z0-9]+(?:_[A-Z0-9]+)*)$/);
-  if (!match) return null;
-  return {
-    pit_name: match[1],
-    rl_level: +match[2],
-    bench_height_m: +match[3],
-    seq: +match[4],
-    pattern_type: match[5],
-  };
-}
-
-function patternSeq(p) {
-  return parsePatternId(p.pattern_id)?.seq || nextSeqFromIds();
-}
-
 function syncPatternId(p) {
-  const seq = patternSeq(p);
-  p.pattern_id = `${p.pit_name}_${p.rl_level}RL_${p.bench_height_m}M_${seq}_${p.pattern_type}`;
+  const parts = parsePatternId(p.pattern_id);
+  const seq = parts?.seq || nextSeqFromIds();
+  // A multi-bench ID ("5M_&_10M") keeps its bench list while the bench field
+  // is still one of those heights.
+  const bench = parts && parts.benches.length > 1 && parts.benches.includes(Number(p.bench_height_m))
+    ? parts.bench_label
+    : `${p.bench_height_m}M`;
+  p.pattern_id = `${p.pit_name}_${p.rl_level}RL_${bench}_${seq}_${p.pattern_type}`;
 }
 
 function recalcPattern(p) {
@@ -522,7 +514,7 @@ function updatePatternType(p, value) {
 
 function updatePatternId(p, value) {
   if (props.locked && !p._unsaved) return;
-  const nextId = String(value || '').trim().toUpperCase();
+  const nextId = canonicalPatternId(value);
   const parts = parsePatternId(nextId);
   p.pattern_id = nextId;
 

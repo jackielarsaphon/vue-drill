@@ -3,14 +3,16 @@ import * as XLSX from 'xlsx';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 import { WEEK, TODAY, addDays } from './data.js';
 import { createPdfOcr } from './pdfOcr.js';
+import { PATTERN_ID_SOURCE, PATTERN_RE, normalizeBenchJoins, parsePatternId } from './patternId.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const PATTERN_TYPES = ['TRI', 'PRO', 'PROTRI', 'RAMP', 'PRORAMP', 'FIXTOE', 'FIXRAMP'];
-const PATTERN_RE = /^[A-Z]+[0-9]+[A-Z]*_[0-9]+RL_[0-9]+(\.[0-9]+)?M_[0-9]+_[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
-const TABLE_PATTERN_RE = /\b([A-Z]+[0-9]+[A-Z]*_[0-9]+RL_[0-9]+(?:\.[0-9]+)?M_[0-9]+_[A-Z0-9]+(?:_[A-Z0-9]+)*)\b/;
-const TABLE_PATTERN_GLOBAL_RE = /\b([A-Z]+[0-9]+[A-Z]*_[0-9]+RL_[0-9]+(?:\.[0-9]+)?M_[0-9]+_[A-Z0-9]+(?:_[A-Z0-9]+)*)\b/g;
-const FLEX_PATTERN_SOURCE = String.raw`\b([A-Z]+\s*[0-9]+\s*[A-Z]*)\s*(?:_|-|\s)+([0-9]+)\s*R\s*L\s*(?:_|-|\s)+([0-9]+(?:\s*\.\s*[0-9]+)?)\s*M\s*(?:_|-|\s)+([0-9]+)\s*(?:_|-|\s)+(PRO\s*TRI|PRO\s*RAMP|FIX\s*TOE|FIX\s*RAMP|TRI|PRO|RAMP|[A-Z0-9]+(?:\s*_\s*[A-Z0-9]+)*)\b`;
+const TABLE_PATTERN_RE = new RegExp(String.raw`\b(${PATTERN_ID_SOURCE})\b`);
+const TABLE_PATTERN_GLOBAL_RE = new RegExp(String.raw`\b(${PATTERN_ID_SOURCE})\b`, 'g');
+// One bench height ("7.5M"), or several joined by "&" ("5M & 10M").
+const FLEX_BENCH = String.raw`[0-9]+(?:\s*\.\s*[0-9]+)?\s*M`;
+const FLEX_PATTERN_SOURCE = String.raw`\b([A-Z]+\s*[0-9]+\s*[A-Z]*)\s*(?:_|-|\s)+([0-9]+)\s*R\s*L\s*(?:_|-|\s)+(${FLEX_BENCH}(?:[\s_]*&[\s_]*${FLEX_BENCH})*)\s*(?:_|-|\s)+([0-9]+)\s*(?:_|-|\s)+(PRO\s*TRI|PRO\s*RAMP|FIX\s*TOE|FIX\s*RAMP|TRI|PRO|RAMP|[A-Z0-9]+(?:\s*_\s*[A-Z0-9]+)*)\b`;
 const FLEX_TABLE_PATTERN_RE = new RegExp(FLEX_PATTERN_SOURCE);
 const FLEX_TABLE_PATTERN_GLOBAL_RE = new RegExp(FLEX_PATTERN_SOURCE, 'g');
 const NUM_RE = /\b[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\b/g;
@@ -73,14 +75,7 @@ function parseDate(value) {
 }
 
 function patternParts(patternId) {
-  const match = patternId.match(/^([A-Z]+[0-9]+[A-Z]*)_([0-9]+)RL_([0-9]+(?:\.[0-9]+)?)M_[0-9]+_([A-Z0-9]+(?:_[A-Z0-9]+)*)$/);
-  if (!match) return null;
-  return {
-    pit_name: match[1],
-    rl_level: +match[2],
-    bench_height_m: +match[3],
-    pattern_type: match[4],
-  };
+  return parsePatternId(patternId);
 }
 
 function compactToken(value) {
@@ -99,10 +94,10 @@ function canonicalPatternIdFromMatch(match) {
   if (match.length === 2) return compactToken(match[1]);
   const pit = compactToken(match[1]);
   const rl = compactToken(match[2]);
-  const bench = compactToken(match[3]);
+  const bench = normalizeBenchJoins(compactToken(match[3])); // "5M", "5M_&_10M"
   const seq = compactToken(match[4]);
   const type = canonicalType(match[5]);
-  return `${pit}_${rl}RL_${bench}M_${seq}_${type}`;
+  return `${pit}_${rl}RL_${bench}_${seq}_${type}`;
 }
 
 function findPatternMatches(value) {
@@ -124,13 +119,14 @@ function findPatternMatches(value) {
 }
 
 function normalizeLine(value) {
-  return String(value || '')
+  const text = String(value || '')
     .replace(/\u00a0/g, ' ')
     .replace(/\s*_\s*/g, '_')
     .replace(/\s*-\s*/g, '-')
     .replace(/([0-9])\s*\.\s*([0-9])/g, '$1.$2')
     .replace(/\bR\s+L\b/gi, 'RL')
-    .replace(/\b([0-9]+(?:\.[0-9]+)?)\s+M\b/gi, '$1M')
+    .replace(/\b([0-9]+(?:\.[0-9]+)?)\s+M\b/gi, '$1M');
+  return normalizeBenchJoins(text) // "5M & 10M" \u2192 "5M_&_10M"
     // Re-join pattern type suffixes split by space (e.g. "PRO F1" \u2192 "PRO_F1")
     .replace(/\b(PROTRI|PRORAMP|FIXTOE|FIXRAMP|PRO|TRI|RAMP)\s+(F[0-9]+)\b/gi, '$1_$2')
     .replace(/\s+/g, ' ')
@@ -241,7 +237,8 @@ function numericColumns(afterPattern, parts) {
   // Excel/PDF tables often repeat rl_level and bench_height as separate columns
   // after the pattern ID. Strip these known duplicates from the front so they
   // are not misidentified as hole count or bit diameter.
-  while (values.length > 0 && (values[0] === parts.rl_level || values[0] === parts.bench_height_m)) {
+  const benches = parts.benches || [parts.bench_height_m];
+  while (values.length > 0 && (values[0] === parts.rl_level || benches.includes(values[0]))) {
     values = values.slice(1);
   }
 
@@ -839,14 +836,7 @@ function excelDateToDate(value) {
 }
 
 function patternPartsExcel(patternId) {
-  const match = String(patternId || '').trim().toUpperCase().match(/^([A-Z]+[0-9]+[A-Z]*)_([0-9]+)RL_([0-9]+(?:\.[0-9]+)?)M_[0-9]+_([A-Z0-9]+(?:_[A-Z0-9]+)*)$/);
-  if (!match) return null;
-  return {
-    pit_name: match[1],
-    rl_level: +match[2],
-    bench_height_m: +match[3],
-    pattern_type: match[4],
-  };
+  return parsePatternId(patternId);
 }
 
 function nextPitPriorityExcel(pitName, existingRows) {
@@ -1057,7 +1047,7 @@ export async function extractPlanRowsFromExcel(file, existingRows, week = WEEK) 
     for (let index = 0; index < sheetRows.length; index += 1) {
       const source = sheetRows[index];
       const line = rowLine(source);
-      const patternMatches = line.match(/[A-Z]+[0-9]+[A-Z]*_[0-9]+RL_[0-9]+(?:\.[0-9]+)?M_[0-9]+_[A-Z0-9]+(?:_[A-Z0-9]+)*/gi) || [];
+      const patternMatches = normalizeBenchJoins(line).match(new RegExp(PATTERN_ID_SOURCE, 'gi')) || [];
       patternMatches.forEach((patternId) => foundPatternIds.add(patternId.toUpperCase()));
       let row;
       if (header) {

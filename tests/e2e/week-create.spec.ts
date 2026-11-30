@@ -1,0 +1,86 @@
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+
+// Demo data has one week: Week 16, 11/4/2026 → 17/4/2026. The next week runs 18/4 → 24/4.
+const NEXT_DATES = '18/4/2026 → 24/4/2026';
+
+// Data Entry jumps to the Drill log step once a week with saved patterns has loaded,
+// so wait for that before choosing the "Week header" step.
+async function openWeekHeader(page: Page) {
+  await expect(page.locator('.entry-section').first()).toBeVisible();
+  await page.locator('.stepper .step').first().click();
+  await expect(page.getByRole('button', { name: 'Create next week' })).toBeVisible();
+}
+
+test.describe('Create next week', () => {
+  test.beforeEach(async ({ page, signIn }) => {
+    await signIn('admin');
+    await openWeekHeader(page);
+  });
+
+  const weekLabel = (page: Page) => page.locator('.week-pick-id');
+  const weekDates = (page: Page) => page.locator('.week-pick-dates');
+  const confirmDialog = (page: Page) => page.getByRole('alertdialog', { name: 'สร้าง Week ถัดไปหรือไม่' });
+
+  test('no week is created without a click', async ({ page }) => {
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    // The › arrow only moves between existing weeks; it must not add one.
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+  });
+
+  test('asks first, and Cancel creates nothing', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create next week' }).click();
+
+    const dialog = confirmDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(NEXT_DATES);
+    await expect(dialog).toContainText('Pattern ที่ยังไม่ได้ระเบิดใน Week 16 จะถูกยกไป Week ใหม่');
+
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+  });
+
+  test('closing the popup with × creates nothing', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(confirmDialog(page)).toBeHidden();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+  });
+
+  test('creates the week after confirming', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+
+    await expect(confirmDialog(page)).toBeHidden();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(weekDates(page)).toHaveText(NEXT_DATES);
+    await expect(page.locator('.week-status')).toHaveText('draft');
+  });
+
+  test('cannot create a second week over the same dates', async ({ page }) => {
+    // Create Week 17, then go back to Week 16 and try again.
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await openWeekHeader(page);
+    await page.getByRole('button', { name: 'Create next week' }).click();
+
+    const dialog = confirmDialog(page);
+    await expect(dialog).toContainText('ช่วงวันที่นี้มี Week 17');
+    await expect(dialog).toContainText('สร้างซ้ำไม่ได้');
+    await expect(dialog.getByRole('button', { name: 'สร้าง Week' })).toBeDisabled();
+
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17'); // still only one week after 16
+  });
+});

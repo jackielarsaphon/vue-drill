@@ -20,10 +20,15 @@ function routePaths() {
 // 404.html still catches any other path (with a 404 status). Harmless on hosts
 // that do rewrite (vercel.json, _redirects).
 function spaFallback() {
+  let out = resolve(__dirname, 'dist');
   return {
     name: 'spa-fallback-404',
+    apply: 'build',
+    // Follow --outDir (the e2e tests build into dist-e2e) instead of assuming dist.
+    configResolved(config) {
+      out = resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
-      const out = resolve(__dirname, 'dist');
       const index = resolve(out, 'index.html');
       copyFileSync(index, resolve(out, '404.html'));
       for (const p of routePaths()) copyFileSync(index, resolve(out, `${p}.html`));

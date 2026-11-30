@@ -14,3 +14,10 @@ dist
 
 # supabase CLI cache
 supabase/.temp/
+
+# Playwright
+/dist-e2e/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

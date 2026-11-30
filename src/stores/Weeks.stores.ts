@@ -14,6 +14,10 @@ export interface Week {
 
 type WeekPayload = Omit<Week, 'week_id'>
 
+// Tables holding a week_id with no foreign key to tdl_weeks: the database won't carry a
+// changed Week ID over to them, so the app does.
+const WEEK_ID_TABLES_WITHOUT_CASCADE = ['tdl_fuel_log', 'tdl_downtime'] as const
+
 function configuredClient() {
   const sb = getSupabase()
   if (!sb) throw new Error('Supabase not configured')
@@ -106,6 +110,19 @@ export const useWeeksStore = defineStore('weeks', () => {
         const sb = configuredClient()
         const { error: err } = await sb.from('tdl_weeks').update(payload).eq('week_id', weekId)
         if (err) throw err
+        // A new Week ID reaches patterns, drill log and daily targets through their
+        // foreign keys (ON UPDATE CASCADE). Fuel and downtime have no such key, so they
+        // kept the old number and vanished from the week: Week 63 → 49 left 45 rows behind.
+        const newId = payload.week_id
+        if (newId != null && Number(newId) !== Number(weekId)) {
+          for (const table of WEEK_ID_TABLES_WITHOUT_CASCADE) {
+            const { error: moveErr } = await sb.from(table).update({ week_id: newId }).eq('week_id', weekId)
+            if (moveErr) {
+              Object.assign(weeks.value[idx], payload)
+              throw new Error(`Week ${weekId} is now Week ${newId}, but its ${table} rows still say ${weekId}: ${moveErr.message}`)
+            }
+          }
+        }
       } else {
         const master = (WEEKS as any[]).find((w: any) => w.week_id === weekId)
         if (master) Object.assign(master, payload)

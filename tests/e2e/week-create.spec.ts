@@ -183,10 +183,11 @@ test.describe('Create next week', () => {
     await expect(page.locator('.week-status')).toHaveText('active');
   });
 
-  test("the Drill log lists a carried pattern's entries from earlier weeks, read-only", async ({ page }) => {
+  test("Recent entries cover the open week, and earlier weeks' entries show read-only when the dates go back", async ({ page }) => {
     // Drilled 12 times in Week 16 and carried to Week 17 unfinished.
     const PID = 'NLU01_190RL_5M_104_PRO';
     const recentRows = page.locator('.recent-table-wrap tbody tr');
+    const [from, to] = [page.locator('.recent-date-range input.mono').first(), page.locator('.recent-date-range input.mono').nth(1)];
 
     await page.getByRole('button', { name: 'Create next week' }).click();
     await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
@@ -198,18 +199,19 @@ test.describe('Create next week', () => {
     await page.getByPlaceholder('Filter patterns...').fill(PID); // a filter opens every pit
     await page.locator('.log-list-item', { hasText: PID }).click();
 
-    // Week 17 has no entries of its own yet; all 12 come from Week 16, with the range opened to show them.
+    // The range is Week 17 itself, which has no entries of its own yet.
+    await expect(from).toHaveValue('18/4/2026');
+    await expect(to).toHaveValue('24/4/2026');
+    await expect(recentRows).toHaveCount(0);
+
+    // Back to Week 16's first entry: all 12 show, and the typed date stays
+    // (it used to jump back to the week's first day).
+    await from.fill('10/4/2026');
+    await from.press('Enter');
+    await expect(from).toHaveValue('10/4/2026');
     await expect(recentRows).toHaveCount(12);
     await expect(recentRows.getByRole('button')).toHaveCount(0); // edited from Week 16, not here
     await expect(recentRows.filter({ hasText: /Wk \d+/ })).toHaveCount(0); // no week label
-    await expect(page.locator('.recent-date-range input.mono').first()).toHaveValue('10/4/2026'); // its first entry
-
-    // A date typed in stays (it used to jump back to the week's first day).
-    const from = page.locator('.recent-date-range input.mono').first();
-    await from.fill('15/4/2026');
-    await from.press('Enter');
-    await expect(from).toHaveValue('15/4/2026');
-    await expect(recentRows).toHaveCount(1);
   });
 
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {

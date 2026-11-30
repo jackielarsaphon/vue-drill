@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { DRILL_LOG } from '../components/data.js'
 import { cloneRow, toIsoDate } from '../components/demo.js'
+import { asWeekRows, forWeek } from './weekDates.ts'
 
 let nextLogId = 50000
 
@@ -66,15 +67,13 @@ export const useDrillLogStore = defineStore('drillLog', () => {
     try {
       if (isSupabaseConfigured()) {
         const sb = configuredClient()
-        const { data, error: err } = await sb
-          .from('tdl_drill_log')
-          .select('*')
-          .eq('week_id', weekId)
+        // By the week's dates: see weekDates.ts.
+        const { data, error: err } = await forWeek(sb.from('tdl_drill_log').select('*'), weekId, 'work_date')
           .order('work_date', { ascending: false })
           .order('id',        { ascending: false })
         if (seq !== loadSeq) return
         if (err) throw err
-        drillLog.value = data ?? []
+        drillLog.value = asWeekRows(data ?? [], weekId)
       } else {
         await new Promise((r) => setTimeout(r, 80))
         if (seq !== loadSeq) return

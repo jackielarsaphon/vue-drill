@@ -671,34 +671,35 @@ const recentTo = ref(dateInput(TODAY));
 const recentFromText = ref('');
 const recentToText = ref(toDisplayDate(dateInput(TODAY)));
 
-// The table also lists the pattern's entries from earlier weeks: a carried pattern's
-// progress was drilled there, and this week's log alone left the table empty.
+// The pattern's entries from other weeks are loaded too, so moving the dates back shows
+// where a carried pattern's progress was drilled; this week's log alone has none of it.
 watch(pid, (id) => drillLogStore.loadPatternHistory(id), { immediate: true });
-// Filtered by pattern too: right after a switch the store still holds the last pattern's.
+// "This week" means this week's log, which is loaded by the week's dates, whatever week
+// number an entry was saved under. The pattern's other entries (filtered by pattern too:
+// right after a switch the store still holds the last pattern's) are listed read-only.
+const thisWeekIds = computed(() => new Set(DRILL_LOG.value.map((e) => e.id)));
 const earlierWeekEntries = computed(() =>
-  drillLogStore.patternHistory.filter((e) => e.pattern_id === pid.value && Number(e.week_id) !== weekId.value),
+  drillLogStore.patternHistory.filter((e) => e.pattern_id === pid.value && !thisWeekIds.value.has(e.id)),
 );
-// The range starts on the week's first day, or on the pattern's first entry if that is
-// earlier, so all of it shows without editing the dates. Only another week or pattern
-// resets it: a date typed in stays. (This used to be a watchEffect that also read the
-// date it set, so it put the week's first day back after every change, typed or not.)
+// The range is the open week's first to last day. Only opening another week resets it:
+// dates typed in stay. (This used to be a watchEffect that also read the date it set, so
+// it put the week's first day back after every change, typed or not.)
 watch(
-  [() => props.week?.week_start, earlierWeekEntries],
-  ([start, rows]) => {
-    const weekStart = start ? dateInput(start) : '';
-    const first = rows.reduce((min, e) => {
-      const d = dateInput(e.work_date);
-      return d && (!min || d < min) ? d : min;
-    }, '');
-    const from = first && (!weekStart || first < weekStart) ? first : weekStart;
-    if (!from) return;
-    recentFrom.value = from;
-    recentFromText.value = toDisplayDate(from);
+  [() => props.week?.week_start, () => props.week?.week_end],
+  ([start, end]) => {
+    if (start) {
+      recentFrom.value = dateInput(start);
+      recentFromText.value = toDisplayDate(recentFrom.value);
+    }
+    if (end) {
+      recentTo.value = dateInput(end);
+      recentToText.value = toDisplayDate(recentTo.value);
+    }
   },
   { immediate: true },
 );
 function isOtherWeek(e) {
-  return Number(e.week_id) !== weekId.value;
+  return !thisWeekIds.value.has(e.id);
 }
 
 function onRecentFromBlur() {
@@ -719,7 +720,7 @@ const recent = computed(() => {
   const from = recentFrom.value;
   const to = recentTo.value;
   // This week's entries come from the week's log, which saves and deletes keep current.
-  return [...DRILL_LOG.value.filter((e) => !isOtherWeek(e)), ...earlierWeekEntries.value]
+  return [...DRILL_LOG.value, ...earlierWeekEntries.value]
     .filter((e) => {
       if (e.pattern_id !== pid.value) return false;
       const d = dateInput(e.work_date);

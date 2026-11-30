@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { asWeekRows, forWeek } from './weekDates.ts'
 import {
   kpis,
   pitProgress,
@@ -270,16 +271,15 @@ export const useDashboardStore = defineStore('dashboard', () => {
             .select('*')
             .eq('week_id', weekId)
             .order('pit_priority', { ascending: true }),
-          sb.from('tdl_drill_log')
-            .select('*')
-            .eq('week_id', weekId)
+          // By the week's dates: see weekDates.ts.
+          forWeek(sb.from('tdl_drill_log').select('*'), weekId, 'work_date', week)
             .order('work_date', { ascending: true }),
         ])
         if (seq !== loadSeq) return
         if (pRes.error) throw pRes.error
         if (lRes.error) throw lRes.error
         patterns.value = pRes.data ?? []
-        drillLog.value = lRes.data ?? []
+        drillLog.value = asWeekRows(lRes.data ?? [], weekId)
       } else {
         await new Promise(r => setTimeout(r, 80))
         if (seq !== loadSeq) return

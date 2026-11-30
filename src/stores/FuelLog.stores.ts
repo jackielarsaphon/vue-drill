@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { asWeekRows, forWeek } from './weekDates.ts'
 
 let nextId = 90000
 
@@ -37,15 +38,13 @@ export const useFuelLogStore = defineStore('fuelLog', () => {
     try {
       if (isSupabaseConfigured()) {
         const sb = getSupabase()!
-        const { data, error: err } = await sb
-          .from('tdl_fuel_log')
-          .select('*')
-          .eq('week_id', weekId)
+        // By the week's dates: see weekDates.ts.
+        const { data, error: err } = await forWeek(sb.from('tdl_fuel_log').select('*'), weekId, 'work_date')
           .order('work_date', { ascending: false })
           .order('id',        { ascending: false })
         if (seq !== loadSeq) return
         if (err) throw err
-        fuelLog.value = data ?? []
+        fuelLog.value = asWeekRows(data ?? [], weekId)
       } else {
         await new Promise(r => setTimeout(r, 60))
         if (seq !== loadSeq) return

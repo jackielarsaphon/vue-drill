@@ -25,8 +25,12 @@ export const useFuelLogStore = defineStore('fuelLog', () => {
   const monthlyLoading = ref(false)
   const loadedMonth    = ref('')
 
+  // Only the latest call may fill the store: with two weeks loading at once, the reply
+  // that came back last used to win, whichever week was on screen.
+  let loadSeq = 0
   async function loadByWeek(weekId: number) {
     if (loadedWeekId.value === weekId) return
+    const seq = ++loadSeq
     loading.value      = true
     error.value        = ''
     loadedWeekId.value = weekId
@@ -39,16 +43,22 @@ export const useFuelLogStore = defineStore('fuelLog', () => {
           .eq('week_id', weekId)
           .order('work_date', { ascending: false })
           .order('id',        { ascending: false })
+        if (seq !== loadSeq) return
         if (err) throw err
         fuelLog.value = data ?? []
       } else {
         await new Promise(r => setTimeout(r, 60))
+        if (seq !== loadSeq) return
         fuelLog.value = []
       }
     } catch (err: any) {
+      if (seq !== loadSeq) return
       error.value = err?.message ?? String(err)
+      // A failed week must not count as loaded, or it is never tried again.
+      fuelLog.value = []
+      loadedWeekId.value = null
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 

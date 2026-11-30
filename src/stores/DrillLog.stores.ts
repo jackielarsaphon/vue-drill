@@ -54,8 +54,12 @@ export const useDrillLogStore = defineStore('drillLog', () => {
   const loadedMonth     = ref('')
 
   // ── loadByWeek ─────────────────────────────────────────────────────────────
+  // Only the latest call may fill the store: with two weeks loading at once, the reply
+  // that came back last used to win, whichever week was on screen.
+  let loadSeq = 0
   async function loadByWeek(weekId: number) {
     if (Number.isNaN(weekId) || weekId == null) return
+    const seq = ++loadSeq
     loading.value = true
     error.value = ''
     loadedWeekId.value = weekId
@@ -68,19 +72,25 @@ export const useDrillLogStore = defineStore('drillLog', () => {
           .eq('week_id', weekId)
           .order('work_date', { ascending: false })
           .order('id',        { ascending: false })
+        if (seq !== loadSeq) return
         if (err) throw err
         drillLog.value = data ?? []
       } else {
         await new Promise((r) => setTimeout(r, 80))
+        if (seq !== loadSeq) return
         const id = Number(weekId)
         drillLog.value = (DRILL_LOG as any[])
           .filter((e) => Number(e.week_id) === id)
           .map((e) => ensureLogId(cloneRow(e)))
       }
     } catch (err: any) {
+      if (seq !== loadSeq) return
       error.value = err?.message ?? String(err)
+      // Not the previous week's entries, and load this week again on the next visit.
+      drillLog.value = []
+      loadedWeekId.value = null
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 

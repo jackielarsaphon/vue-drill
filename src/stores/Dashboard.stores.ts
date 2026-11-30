@@ -251,8 +251,12 @@ export const useDashboardStore = defineStore('dashboard', () => {
   }
 
   // ── load ───────────────────────────────────────────────────────────────────
+  // Only the latest call may fill the store: with two weeks loading at once, the reply
+  // that came back last won, and the dashboard showed that week's figures under this one.
+  let loadSeq = 0
   async function loadByWeek(weekId: number, week: any) {
     if (loadedWeekId.value === weekId) return   // already loaded — skip
+    const seq = ++loadSeq
     loading.value  = true
     error.value    = ''
     loadedWeekId.value = weekId
@@ -271,22 +275,30 @@ export const useDashboardStore = defineStore('dashboard', () => {
             .eq('week_id', weekId)
             .order('work_date', { ascending: true }),
         ])
+        if (seq !== loadSeq) return
         if (pRes.error) throw pRes.error
         if (lRes.error) throw lRes.error
         patterns.value = pRes.data ?? []
         drillLog.value = lRes.data ?? []
       } else {
         await new Promise(r => setTimeout(r, 80))
+        if (seq !== loadSeq) return
         const id = Number(weekId)
         // Reuse data.js arrays for demo mode
         const { PATTERNS, DRILL_LOG } = await import('../components/data.js')
+        if (seq !== loadSeq) return
         patterns.value = (PATTERNS as any[]).filter(p => Number(p.week_id) === id)
         drillLog.value = (DRILL_LOG as any[]).filter(e => Number(e.week_id) === id)
       }
     } catch (err: any) {
+      if (seq !== loadSeq) return
       error.value = err?.message ?? String(err)
+      // A failed week must not count as loaded, or it is never tried again.
+      patterns.value = []
+      drillLog.value = []
+      loadedWeekId.value = null
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 

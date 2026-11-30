@@ -91,7 +91,12 @@ export const usePatternsStore = defineStore('patterns', () => {
   })
 
   // ── load ──────────────────────────────────────────────────────────────────
+  // Only the latest call may fill the store. Two weeks can be loading at once (the app
+  // opening, or ‹ › pressed quickly); without this, whichever reply came back last won,
+  // and the week on screen showed another week's rows: "0 patterns - 0 pits".
+  let loadSeq = 0
   async function loadByWeek(weekId: number) {
+    const seq = ++loadSeq
     loading.value = true
     error.value = ''
     loadedWeekId.value = weekId
@@ -104,6 +109,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           .eq('week_id', weekId)
           .order('pit_priority', { ascending: true })
           .order('pattern_id',   { ascending: true })
+        if (seq !== loadSeq) return
         if (err) throw err
         // Rows as stored, before the effective_m cap below, so a capped row still saves.
         markSaved(data ?? [], { reset: true })
@@ -116,6 +122,7 @@ export const usePatternsStore = defineStore('patterns', () => {
         }))
       } else {
         await new Promise((r) => setTimeout(r, 80))
+        if (seq !== loadSeq) return
         const id = Number(weekId)
         patterns.value = (PATTERNS as any[])
           .filter((p) => Number(p.week_id) === id)
@@ -123,9 +130,15 @@ export const usePatternsStore = defineStore('patterns', () => {
         markSaved(patterns.value, { reset: true })
       }
     } catch (err: any) {
+      if (seq !== loadSeq) return
       error.value = err?.message ?? String(err)
+      // Don't leave the previous week's rows behind: Save plan writes every row held here.
+      // Forgetting the week also makes the next visit to the plan step load it again.
+      patterns.value = []
+      markSaved([], { reset: true })
+      loadedWeekId.value = null
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 

@@ -30,7 +30,7 @@
       />
 
       <WeekBar
-        v-if="week"
+        v-if="week && !pickingWeek"
         :week="week"
         :fmt-date="fmtDate"
         :show-bell="role === 'admin'"
@@ -39,7 +39,7 @@
       />
 
       <div class="scroll">
-        <div v-if="weeksStore.loading" style="padding: 32px; text-align: center; color: var(--ink-3); font-size: 13px">Loading weeks…</div>
+        <div v-if="weeksStore.loading || pickingWeek" style="padding: 32px; text-align: center; color: var(--ink-3); font-size: 13px">Loading weeks…</div>
         <template v-else-if="week">
           <DataEntryView
             v-if="view === 'data-entry'"
@@ -208,8 +208,7 @@ onMounted(async () => {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (raw) {
       applyProfile(JSON.parse(raw));
-      await weeksStore.loadAll();
-      selectLatestWeek();
+      await loadWeeksAndPickLatest();
       return;
     }
   } catch {
@@ -249,8 +248,7 @@ async function login() {
     };
     applyProfile(appUser);
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(appUser));
-    await weeksStore.loadAll();
-    selectLatestWeek();
+    await loadWeeksAndPickLatest();
     return;
   }
 
@@ -262,8 +260,7 @@ async function login() {
   loginPassword.value = '';
   applyProfile({ ...user, userId: '' });
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  await weeksStore.loadAll();
-  selectLatestWeek();
+  await loadWeeksAndPickLatest();
 }
 
 async function logout() {
@@ -287,6 +284,20 @@ function onSelfRoleChanged(newRole: string) {
   signedRole.value = newRole;
   if (!visibleNav.value.find((n) => n.id === view.value)) {
     view.value = visibleNav.value[0]?.id ?? 'dashboards';
+  }
+}
+
+// The pages wait for this. Weeks arrive oldest first and the screen redraws before the
+// latest week is picked, so the pages used to open the oldest week for a moment and
+// load its data alongside the latest week's.
+const pickingWeek = ref(false);
+async function loadWeeksAndPickLatest() {
+  pickingWeek.value = true;
+  try {
+    await weeksStore.loadAll();
+    selectLatestWeek();
+  } finally {
+    pickingWeek.value = false;
   }
 }
 

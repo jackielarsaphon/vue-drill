@@ -47,8 +47,12 @@ export const useDailyTargetsStore = defineStore('dailyTargets', () => {
   const loadedMonth    = ref('')
 
   // ── loadByWeek ─────────────────────────────────────────────────────────────
+  // Only the latest call may fill the store: with two weeks loading at once, the reply
+  // that came back last used to win, whichever week was on screen.
+  let loadSeq = 0
   async function loadByWeek(weekId: number) {
     if (weekId == null || Number.isNaN(Number(weekId))) return
+    const seq = ++loadSeq
     loading.value = true
     error.value = ''
     loadedWeekId.value = weekId
@@ -59,19 +63,24 @@ export const useDailyTargetsStore = defineStore('dailyTargets', () => {
           .from('tdl_daily_targets')
           .select('*')
           .eq('week_id', weekId)
+        if (seq !== loadSeq) return
         if (err) throw err
         targets.value = data ?? []
       } else {
         await new Promise((r) => setTimeout(r, 40))
+        if (seq !== loadSeq) return
         const id = Number(weekId)
         targets.value = DEMO_DAILY_TARGETS
           .filter((r) => Number(r.week_id) === id)
           .map((r) => cloneRow(r))
       }
     } catch (err: any) {
+      if (seq !== loadSeq) return
       error.value = err?.message ?? String(err)
+      targets.value = []
+      loadedWeekId.value = null
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 

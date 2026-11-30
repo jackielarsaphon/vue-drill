@@ -110,16 +110,28 @@ const chartOption = computed(() => ({
   ],
 }));
 
+function disposeChart() {
+  ro?.disconnect();
+  ro = null;
+  chart?.dispose();
+  chart = null;
+}
+
 function ensureChart() {
-  if (!chartEl.value) return;
+  const el = chartEl.value;
+  // The chart box only exists while there is data: a month with no drilling removes it,
+  // and data coming back makes a new one. The old chart kept drawing into the removed
+  // box, so the card stayed blank: start over on the new box.
+  if (chart && chart.getDom() !== el) disposeChart();
+  if (!el) return;
   if (!chart) {
-    chart = echarts.init(chartEl.value);
+    chart = echarts.init(el);
     // Attach the observer here (not at mount): the chart element only exists
     // once data arrives, so observing at mount would miss it and leave the
     // chart un-resized (blank) when it later renders in a narrow column.
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => chart && chart.resize());
-      ro.observe(chartEl.value);
+      ro.observe(el);
     }
   }
   chart.setOption(chartOption.value, true);
@@ -133,10 +145,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  ro?.disconnect();
-  ro = null;
-  chart?.dispose();
-  chart = null;
+  disposeChart();
   window.removeEventListener('resize', onResize);
 });
 

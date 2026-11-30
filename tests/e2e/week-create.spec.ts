@@ -83,4 +83,33 @@ test.describe('Create next week', () => {
     await page.getByRole('button', { name: 'Next week', exact: true }).click();
     await expect(weekLabel(page)).toHaveText('Week 17'); // still only one week after 16
   });
+
+  test('a week with only carried patterns opens on the Drill log once its header is confirmed', async ({ page }) => {
+    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
+
+    // A new week holds only the patterns carried from Week 16, and starts on its header.
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(activeStep).toHaveText('Week header');
+    await expect(page.locator('.stepper .step').nth(1).locator('.step-meta')).not.toHaveText(/^0 patterns/);
+
+    // This click often lands while the new week is still loading; the page must still
+    // stay on Blast patterns rather than jump to the Drill log when the load finishes.
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await expect(activeStep).toHaveText('Blast patterns');
+    await page.waitForTimeout(500); // longer than the demo load (80 ms)
+    await expect(activeStep).toHaveText('Blast patterns');
+
+    // Opening the week again goes straight to the Drill log, with Blast open too.
+    // Leave Week 16 on its header step, so "Drill log" below can only come from Week 17 loading.
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await openWeekHeader(page);
+    await expect(activeStep).toHaveText('Week header');
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(activeStep).toHaveText('Drill log');
+    await expect(page.locator('.stepper .step').nth(3)).not.toHaveAttribute('data-disabled');
+  });
 });

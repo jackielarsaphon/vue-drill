@@ -146,18 +146,25 @@ watch(
   () => props.week?.week_id,
   async (weekId) => {
     if (!weekId) return;
+    const stepAtOpen = step.value;
     await Promise.all([
       patternsStore.loadByWeek(weekId),
       drillLogStore.loadByWeek(weekId),
       rigsStore.loadAll(),
     ]);
+    // Another week was opened while this one loaded; its own load sets the steps.
+    if (Number(props.week?.week_id) !== Number(weekId)) return;
     planSaved.value = false;
-    const hasNonCarryPatterns = patternsStore.patterns.some(
-      (p) => Number(p.week_id) === Number(weekId) && Number(p.pit_priority) !== 0,
-    );
+    const weekRows = patternsStore.patterns.filter((p) => Number(p.week_id) === Number(weekId));
+    const hasNonCarryPatterns = weekRows.some((p) => Number(p.pit_priority) !== 0);
     patternsSaved.value = hasNonCarryPatterns;
+    // The user moved on while this loaded (e.g. pressed "Continue to patterns"): keep them there.
+    if (step.value !== stepAtOpen) return;
     const isHeaderLocked = Boolean(props.week?.header_locked);
-    if (hasNonCarryPatterns) {
+    // Open on the Drill log once the week has patterns to drill: its own saved plan,
+    // or, after the header is confirmed, the patterns carried from last week, so
+    // drilling can be logged before this week's plan is imported.
+    if (hasNonCarryPatterns || (isHeaderLocked && weekRows.length > 0)) {
       unlockedUpTo.value = 4;
       step.value = 3;
     } else if (isHeaderLocked) {

@@ -27,9 +27,11 @@
         </template>
       </div>
       <div style="display: flex; gap: 8px">
-        <button type="button" class="btn" @click="savePlan">
+        <!-- Says what the database holds, like the plan step's own button: a week opened
+             again with nothing changed is "Plan saved", not a prompt to save it again. -->
+        <button type="button" class="btn" :disabled="patternsStore.saving || !planNeedsSave" @click="savePlan">
           <span class="ic"><component :is="I.save" /></span>
-          {{ patternsStore.saving ? 'Saving…' : planSaved ? 'Plan saved' : 'Save plan' }}
+          {{ patternsStore.saving ? 'Saving…' : planNeedsSave || !weekPatterns.length ? 'Save plan' : 'Plan saved' }}
         </button>
       </div>
     </div>
@@ -37,6 +39,9 @@
     <p v-if="loadError" class="load-error" role="alert">
       <span>Week {{ week.week_id }} didn't load: {{ loadError }}</span>
       <button type="button" class="btn" data-size="sm" @click="loadWeek(week.week_id)">Retry</button>
+    </p>
+    <p v-if="saveError" class="load-error" role="alert">
+      <span>Save failed: {{ saveError }}</span>
     </p>
 
     <StepWeek
@@ -123,8 +128,12 @@ const unlockedUpTo = ref(1);
 // Collapsible sections on the Drill log step — open just the one you want to fill.
 const open = reactive({ drill: true, fuel: false, downtime: false });
 const importedPit = ref('');
-const planSaved = ref(false);
 const patternsSaved = ref(false);
+const saveError = ref('');
+// Rows added or edited here and not written yet.
+const planNeedsSave = computed(
+  () => patternsStore.hasUnsavedChanges || patternsStore.patterns.some((p) => p._unsaved),
+);
 
 function canGoToStep(n) {
   return n <= unlockedUpTo.value;
@@ -169,7 +178,7 @@ async function loadWeek(weekId) {
   loadError.value = patternsStore.error || drillLogStore.error || '';
   // Leave the steps alone: with nothing loaded they would all read as an empty week.
   if (loadError.value) return;
-  planSaved.value = false;
+  saveError.value = '';
   const weekRows = patternsStore.patterns.filter((p) => Number(p.week_id) === Number(weekId));
   const hasNonCarryPatterns = weekRows.some((p) => Number(p.pit_priority) !== 0);
   patternsSaved.value = hasNonCarryPatterns;
@@ -208,8 +217,10 @@ const steps = computed(() => [
 ]);
 
 async function savePlan() {
-  await patternsStore.save();
-  planSaved.value = true;
+  if (!planNeedsSave.value) return;
+  saveError.value = '';
+  const { error } = await patternsStore.save();
+  if (error) saveError.value = [error.message, error.details, error.hint].filter(Boolean).join(' | ') || String(error);
 }
 
 function createWeek(event) {

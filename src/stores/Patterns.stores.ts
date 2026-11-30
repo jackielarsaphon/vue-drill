@@ -236,7 +236,10 @@ export const usePatternsStore = defineStore('patterns', () => {
       } else {
         // demo: sync to master PATTERNS array
         for (const row of patterns.value) {
-          const saved = ensureLocalId({ ...row })
+          // Saved now, as rows read back from the database would be.
+          const { _unsaved, ...clean } = row
+          void _unsaved
+          const saved = ensureLocalId(clean)
           const idx = (PATTERNS as any[]).findIndex(
             (p: any) => p.pattern_id === saved.pattern_id && p.week_id === saved.week_id,
           )
@@ -371,7 +374,9 @@ export const usePatternsStore = defineStore('patterns', () => {
       } else {
         const saved: any[] = []
         for (const row of rows) {
-          const withId = ensureLocalId({ ...row })
+          const { _unsaved, ...clean } = row
+          void _unsaved
+          const withId = ensureLocalId(clean)
           const mi = (PATTERNS as any[]).findIndex(
             (p: any) => p.pattern_id === withId.pattern_id && p.week_id === withId.week_id,
           )

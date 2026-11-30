@@ -149,4 +149,35 @@ test.describe('Create next week', () => {
     await nextButton.click();
     await expect(activeStep).toHaveText('Drill log');
   });
+
+  test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {
+    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
+    const topButton = page.getByRole('button', { name: /^(save plan|plan saved|saving…)$/i });
+
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await expect(activeStep).toHaveText('Blast patterns');
+    // The carried patterns are already in the database.
+    await expect(topButton).toHaveText('Plan saved');
+    await expect(topButton).toBeDisabled();
+
+    const holes = page.locator('.edit-cell.holes-cell').first();
+    await holes.fill(String(Number(await holes.inputValue()) + 1));
+    await holes.press('Tab');
+    await expect(topButton).toHaveText('Save plan');
+    await topButton.click();
+    await expect(topButton).toHaveText('Plan saved');
+
+    // Opening the week again doesn't ask for it to be saved again.
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await openWeekHeader(page);
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(activeStep).toHaveText('Drill log');
+    await expect(topButton).toHaveText('Plan saved');
+    await expect(topButton).toBeDisabled();
+  });
 });

@@ -36,11 +36,37 @@
     <div class="foot-hint">
       <span>Required: week ID, dates. Saved as <span class="kbd">draft</span> until you advance.</span>
       <div class="week-actions">
-        <button type="button" class="btn" @click="createWeek">Create next week</button>
+        <button type="button" class="btn" @click="openCreateConfirm">Create next week</button>
         <button type="button" class="btn" data-variant="ghost" :disabled="!canDeleteWeek" @click="deleteWeek">Delete week</button>
         <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="continueToPatterns">
           {{ saving ? 'Saving…' : 'Continue to patterns →' }}
         </button>
+      </div>
+    </div>
+
+    <!-- A week is only ever created from here, after the user confirms. -->
+    <div v-if="confirmOpen" class="modal-backdrop" @click.self="cancelCreate">
+      <div class="modal-panel" role="alertdialog" aria-modal="true" aria-labelledby="week-create-title">
+        <div class="modal-head">
+          <h2 id="week-create-title">สร้าง Week ถัดไปหรือไม่</h2>
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" aria-label="Close" @click="cancelCreate">
+            <component :is="I.x" />
+          </button>
+        </div>
+        <p class="modal-text">
+          Week ใหม่: <strong class="mono">{{ fmtDate(nextStart) }} → {{ fmtDate(nextEnd) }}</strong>
+        </p>
+        <p v-if="overlappingWeek" class="modal-warn">
+          ช่วงวันที่นี้มี Week {{ overlappingWeek.week_id }}
+          ({{ fmtDate(overlappingWeek.week_start) }} → {{ fmtDate(overlappingWeek.week_end) }}) อยู่แล้ว — สร้างซ้ำไม่ได้
+        </p>
+        <p v-else class="modal-note">Pattern ที่ยังไม่ได้ระเบิดใน Week {{ week.week_id }} จะถูกยกไป Week ใหม่</p>
+        <div class="modal-actions">
+          <button type="button" class="btn" @click="cancelCreate">ยกเลิก</button>
+          <button type="button" class="btn" data-variant="primary" :disabled="!!overlappingWeek" @click="confirmCreate">
+            สร้าง Week
+          </button>
+        </div>
       </div>
     </div>
   </Card>
@@ -49,6 +75,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useWeeksStore } from '../../stores/Weeks.stores.ts';
+import { I, addDays, fmtDate } from '../format.js';
 import Card from '../Card.vue';
 import Field from '../Field.vue';
 
@@ -101,7 +128,29 @@ async function continueToPatterns() {
   emit('next');
 }
 
-function createWeek() {
+// Same dates App.vue gives the new week: the day after this week ends, for 7 days.
+const confirmOpen = ref(false);
+const nextStart = computed(() => dateInput(addDays(parseDateInput(dateInput(props.week.week_end)), 1)));
+const nextEnd = computed(() => dateInput(addDays(parseDateInput(nextStart.value), 6)));
+const overlappingWeek = computed(
+  () =>
+    weeksStore.weeks.find(
+      (w) => dateInput(w.week_start) <= nextEnd.value && dateInput(w.week_end) >= nextStart.value,
+    ) ?? null,
+);
+
+function openCreateConfirm() {
+  flash.value = '';
+  confirmOpen.value = true;
+}
+
+function cancelCreate() {
+  confirmOpen.value = false;
+}
+
+function confirmCreate() {
+  if (overlappingWeek.value) return;
+  confirmOpen.value = false;
   emit('create-week', { week: props.week });
   flash.value = 'Created next week.';
 }
@@ -135,4 +184,37 @@ function dateInput(d) {
   gap: 8px;
   align-items: center;
 }
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.35);
+}
+.modal-panel {
+  width: min(400px, 100%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+.modal-head {
+  display: flex; align-items: center;
+  justify-content: space-between; gap: 12px;
+  margin-bottom: 12px;
+}
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal-text { margin: 0; font-size: 13px; color: var(--ink); }
+.modal-warn {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--red);
+  background: var(--surface-2);
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+}
+.modal-note { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

@@ -94,7 +94,6 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useDrillLogStore } from '../stores/DrillLog.stores.ts';
 import { usePatternsStore } from '../stores/Patterns.stores.ts';
 import { useRigsStore } from '../stores/Rigs.stores.ts';
-import { useWeeksStore } from '../stores/Weeks.stores.ts';
 import { I } from '../components/format.js';
 import StepWeek from '../components/steps/StepWeek.vue';
 import StepPatterns from '../components/steps/StepPatterns.vue';
@@ -113,7 +112,6 @@ const emit = defineEmits(['create-week', 'delete-week']);
 const patternsStore = usePatternsStore();
 const drillLogStore = useDrillLogStore();
 const rigsStore = useRigsStore();
-const weeksStore = useWeeksStore();
 
 const step = ref(1);
 const unlockedUpTo = ref(1);
@@ -192,12 +190,6 @@ const steps = computed(() => [
 async function savePlan() {
   await patternsStore.save();
   planSaved.value = true;
-}
-
-async function finishWeek() {
-  await patternsStore.save();
-  await weeksStore.update(props.week.week_id, { status: 'locked' });
-  emit('create-week', { week: props.week });
 }
 
 function createWeek(event) {

@@ -307,6 +307,17 @@ async function createWeekFromHeader(event: { week?: WeekObj } | null) {
 
   const week_start = toIso(addDays(new Date(sourceWeek.week_end), 1));
   const week_end   = toIso(addDays(new Date(week_start), 6));
+
+  // Never add a second week over dates another week already covers — open that one instead.
+  const isoOf = (d: Date | string) => (d instanceof Date ? toIso(d) : String(d).slice(0, 10));
+  const existingIdx = weeks.value.findIndex(
+    (w) => isoOf(w.week_start) <= week_end && isoOf(w.week_end) >= week_start,
+  );
+  if (existingIdx !== -1) {
+    weekIdx.value = existingIdx;
+    return;
+  }
+
   const { data: created } = await weeksStore.create({
     week_start,
     week_end,

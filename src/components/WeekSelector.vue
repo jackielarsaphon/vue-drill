@@ -10,7 +10,7 @@
       </div>
       <div style="display: flex; align-items: center; gap: 8px">
         <span class="week-status" :data-status="week.status">{{
-          week.status === 'active' ? 'current' : week.status
+          week.status === 'active' && isCurrent ? 'current' : week.status
         }}</span>
         <span v-if="countdown !== null" class="week-countdown" :data-urgent="daysLeft <= 1">
           {{ countdown }}
@@ -39,6 +39,16 @@ const daysLeft = computed(() => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return Math.round((end - today) / 86400000);
+});
+
+// A week turns active once its plan is confirmed and stays so, so "current" also
+// needs today to fall inside it.
+const isCurrent = computed(() => {
+  const start = new Date(props.week.week_start);
+  start.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today >= start && daysLeft.value >= 0;
 });
 
 const countdown = computed(() => {

@@ -57,7 +57,7 @@
       v-else-if="step === 2"
       key="step-patterns"
       :week="week"
-      :locked="patternsSaved"
+      :locked="planLocked"
       :initial-pit="importedPit"
       @plan-saved="onPatternsSaved"
       @next="advanceTo(3)"
@@ -104,6 +104,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useDrillLogStore } from '../stores/DrillLog.stores.ts';
 import { usePatternsStore } from '../stores/Patterns.stores.ts';
 import { useRigsStore } from '../stores/Rigs.stores.ts';
+import { useWeeksStore } from '../stores/Weeks.stores.ts';
 import { I } from '../components/format.js';
 import StepWeek from '../components/steps/StepWeek.vue';
 import StepPatterns from '../components/steps/StepPatterns.vue';
@@ -122,6 +123,7 @@ const emit = defineEmits(['create-week', 'delete-week']);
 const patternsStore = usePatternsStore();
 const drillLogStore = useDrillLogStore();
 const rigsStore = useRigsStore();
+const weeksStore = useWeeksStore();
 
 const step = ref(1);
 const unlockedUpTo = ref(1);
@@ -129,6 +131,9 @@ const unlockedUpTo = ref(1);
 const open = reactive({ drill: true, fuel: false, downtime: false });
 const importedPit = ref('');
 const patternsSaved = ref(false);
+// The week's patterns are read-only once its plan is imported, or once "Go to drill log"
+// has been pressed on the plan step (the week then leaves draft, so this holds next time too).
+const planLocked = computed(() => patternsSaved.value || (props.week?.status ?? 'draft') !== 'draft');
 const saveError = ref('');
 // Rows added or edited here and not written yet.
 const planNeedsSave = computed(
@@ -150,9 +155,14 @@ function advanceTo(n) {
 
 // Same rule as when a week loads with saved patterns: every step, Blast
 // included, is open — not only after pressing Next on the Drill log.
-function onPatternsSaved() {
+// Pressing the plan step's button once also confirms the plan for good: the week leaves
+// draft, so its patterns stay read-only when it is opened again.
+async function onPatternsSaved() {
   patternsSaved.value = true;
   unlockedUpTo.value = Math.max(unlockedUpTo.value, 4);
+  if ((props.week?.status ?? 'draft') !== 'draft') return;
+  const { error } = await weeksStore.update(props.week.week_id, { status: 'active' });
+  if (error) saveError.value = `the plan is read-only now, but not yet the next time it opens (${error.message})`;
 }
 
 // Shown instead of a silently empty week ("0 patterns - 0 pits") when its data didn't load.

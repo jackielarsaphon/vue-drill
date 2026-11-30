@@ -150,6 +150,39 @@ test.describe('Create next week', () => {
     await expect(activeStep).toHaveText('Drill log');
   });
 
+  test('once Go to drill log is pressed, the plan stays read-only, also when the week opens again', async ({ page }) => {
+    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
+    const holes = page.locator('.edit-cell.holes-cell').first();
+    const readOnlyNote = page.getByText('Weekly blast plan is saved.');
+
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await expect(activeStep).toHaveText('Blast patterns');
+    // Not confirmed yet: the carried patterns can still be corrected.
+    await expect(holes).toBeEnabled();
+    await expect(readOnlyNote).toBeHidden();
+
+    await page.getByRole('button', { name: 'Go to drill log' }).click();
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    await expect(holes).toBeDisabled();
+    await expect(readOnlyNote).toBeVisible();
+
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await openWeekHeader(page);
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    await expect(holes).toBeDisabled();
+    await expect(readOnlyNote).toBeVisible();
+    // Week 17 (April 2026) is past, so it isn't labelled "current".
+    await expect(page.locator('.week-status')).toHaveText('active');
+  });
+
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {
     const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
     const topButton = page.getByRole('button', { name: /^(save plan|plan saved|saving…)$/i });

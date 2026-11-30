@@ -250,7 +250,6 @@
               <td class="num">
                 <input v-if="editingId === e.id" v-model="date" type="date" class="inline-date" />
                 <span v-else>{{ fmtTableDate(e.work_date) }}</span>
-                <span v-if="isOtherWeek(e)" class="mono dim other-week" title="Logged in an earlier week: edit it from that week">Wk {{ e.week_id }}</span>
               </td>
               <td>
                 <span
@@ -1360,11 +1359,6 @@ tr[data-editing="true"] td {
   margin-bottom: 8px;
 }
 
-.other-week {
-  display: block;
-  font-size: 11px;
-  white-space: nowrap;
-}
 .recent-table-wrap {
   overflow-x: auto;
 }

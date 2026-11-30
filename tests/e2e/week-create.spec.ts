@@ -200,8 +200,8 @@ test.describe('Create next week', () => {
 
     // Week 17 has no entries of its own yet; all 12 come from Week 16, with the range opened to show them.
     await expect(recentRows).toHaveCount(12);
-    await expect(recentRows.filter({ hasText: 'Wk 16' })).toHaveCount(12);
-    await expect(recentRows.first().getByRole('button')).toHaveCount(0); // edited from Week 16, not here
+    await expect(recentRows.getByRole('button')).toHaveCount(0); // edited from Week 16, not here
+    await expect(recentRows.filter({ hasText: /Wk \d+/ })).toHaveCount(0); // no week label
     await expect(page.locator('.recent-date-range input.mono').first()).toHaveValue('10/4/2026'); // its first entry
 
     // A date typed in stays (it used to jump back to the week's first day).

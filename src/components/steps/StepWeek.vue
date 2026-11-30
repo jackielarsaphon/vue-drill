@@ -38,8 +38,9 @@
       <div class="week-actions">
         <button type="button" class="btn" @click="openCreateConfirm">Create next week</button>
         <button type="button" class="btn" data-variant="ghost" :disabled="!canDeleteWeek" @click="deleteWeek">Delete week</button>
-        <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="continueToPatterns">
-          {{ saving ? 'Saving…' : 'Continue to patterns →' }}
+        <!-- Wait for the week's patterns: edits made before they load would be replaced. -->
+        <button type="button" class="btn" data-variant="primary" :disabled="saving || patternsStore.loading" @click="continueToPatterns">
+          {{ saving ? 'Saving…' : patternsStore.loading ? 'Loading…' : 'Continue to patterns →' }}
         </button>
       </div>
     </div>
@@ -75,6 +76,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useWeeksStore } from '../../stores/Weeks.stores.ts';
+import { usePatternsStore } from '../../stores/Patterns.stores.ts';
 import { I, addDays, fmtDate } from '../format.js';
 import Card from '../Card.vue';
 import Field from '../Field.vue';
@@ -87,6 +89,7 @@ const props = defineProps({
 });
 
 const weeksStore = useWeeksStore();
+const patternsStore = usePatternsStore();
 const flash = ref('');
 const saving = ref(false);
 const headerLocked = computed(() => Boolean(props.week.header_locked));

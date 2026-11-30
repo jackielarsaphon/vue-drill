@@ -112,4 +112,41 @@ test.describe('Create next week', () => {
     await expect(activeStep).toHaveText('Drill log');
     await expect(page.locator('.stepper .step').nth(3)).not.toHaveAttribute('data-disabled');
   });
+
+  test('a plan saved once is not saved again: the button just goes to the Drill log', async ({ page }) => {
+    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
+    const nextButton = page.getByRole('button', { name: /go to drill log$/i });
+
+    // Week 17's patterns are carried from Week 16 and already in the database.
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await expect(activeStep).toHaveText('Blast patterns');
+    await expect(nextButton).toHaveText('Go to drill log');
+
+    // An edit has to be saved, once.
+    const holes = page.locator('.edit-cell.holes-cell').first();
+    const edited = String(Number(await holes.inputValue()) + 1);
+    await holes.fill(edited);
+    await holes.press('Tab');
+    await expect(nextButton).toHaveText('Save plan & go to drill log');
+    await nextButton.click();
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    await expect(nextButton).toHaveText('Go to drill log');
+
+    // Still nothing to save after opening the week again.
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await openWeekHeader(page);
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    await expect(holes).toHaveValue(edited); // the edit was really saved
+    await expect(nextButton).toHaveText('Go to drill log');
+    await nextButton.click();
+    await expect(activeStep).toHaveText('Drill log');
+  });
 });

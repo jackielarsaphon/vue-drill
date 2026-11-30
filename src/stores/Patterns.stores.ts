@@ -69,6 +69,27 @@ export const usePatternsStore = defineStore('patterns', () => {
 
   const pitNames = computed(() => [...new Set(patterns.value.map((p: any) => p.pit_name))].sort())
 
+  // What the database holds for each row, as of the last load or write, so the plan
+  // step can tell whether there is anything left to save.
+  const rowKey = (p: any) => `${p.pattern_id}|${Number(p.week_id)}`
+  const rowSig = (p: any) => JSON.stringify(toDbRow(p))
+  const savedSigs = new Map<string, string>()
+  const savedRev = ref(0)
+  function markSaved(rows: any[], { reset = false } = {}) {
+    if (reset) savedSigs.clear()
+    for (const r of rows) savedSigs.set(rowKey(r), rowSig(r))
+    savedRev.value += 1
+  }
+  function forgetSaved(row: any) {
+    savedSigs.delete(rowKey(row))
+    savedRev.value += 1
+  }
+  // True when a row was added or edited here and not written to the database yet.
+  const hasUnsavedChanges = computed(() => {
+    void savedRev.value
+    return patterns.value.some((p) => savedSigs.get(rowKey(p)) !== rowSig(p))
+  })
+
   // ── load ──────────────────────────────────────────────────────────────────
   async function loadByWeek(weekId: number) {
     loading.value = true
@@ -84,6 +105,8 @@ export const usePatternsStore = defineStore('patterns', () => {
           .order('pit_priority', { ascending: true })
           .order('pattern_id',   { ascending: true })
         if (err) throw err
+        // Rows as stored, before the effective_m cap below, so a capped row still saves.
+        markSaved(data ?? [], { reset: true })
         patterns.value = (data ?? []).map((p: any) => ({
           ...p,
           effective_m: Math.min(
@@ -97,6 +120,7 @@ export const usePatternsStore = defineStore('patterns', () => {
         patterns.value = (PATTERNS as any[])
           .filter((p) => Number(p.week_id) === id)
           .map((p) => ensureLocalId(cloneRow(p)))
+        markSaved(patterns.value, { reset: true })
       }
     } catch (err: any) {
       error.value = err?.message ?? String(err)
@@ -194,6 +218,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           throw err
         }
         if (data) patterns.value = data
+        markSaved(patterns.value, { reset: true })
         return { error: null }
       } else {
         // demo: sync to master PATTERNS array
@@ -209,6 +234,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           )
           if (li >= 0) patterns.value[li] = cloneRow(saved)
         }
+        markSaved(patterns.value, { reset: true })
         return { error: null }
       }
     } catch (err: any) {
@@ -237,6 +263,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           .single()
         if (err) throw err
         patterns.value[idx] = data
+        markSaved([data])
         return { data, error: null }
       } else {
         const updated = { ...patterns.value[idx], ...payload }
@@ -244,7 +271,10 @@ export const usePatternsStore = defineStore('patterns', () => {
         const mi = (PATTERNS as any[]).findIndex(
           (p: any) => p.pattern_id === patternId && p.week_id === weekId,
         )
-        if (mi >= 0) (PATTERNS as any[])[mi] = { ...(PATTERNS as any[])[mi], ...payload }
+        if (mi >= 0) {
+          (PATTERNS as any[])[mi] = { ...(PATTERNS as any[])[mi], ...payload }
+          markSaved([(PATTERNS as any[])[mi]])
+        }
         return { data: updated, error: null }
       }
     } catch (err: any) {
@@ -268,6 +298,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           .single()
         if (err) throw err
         patterns.value[idx] = data
+        markSaved([data])
         return { data, error: null }
       } else {
         const updated = { ...patterns.value[idx], ...payload }
@@ -296,6 +327,7 @@ export const usePatternsStore = defineStore('patterns', () => {
         if (mi >= 0) (PATTERNS as any[]).splice(mi, 1)
       }
       patterns.value = patterns.value.filter((p) => p.id !== id)
+      forgetSaved(row)
       return { error: null }
     } catch (err: any) {
       error.value = err?.message ?? String(err)
@@ -321,6 +353,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           if (li >= 0) patterns.value[li] = r
           else patterns.value.push(r)
         }
+        markSaved(saved)
         return { data: saved, error: null }
       } else {
         const saved: any[] = []
@@ -338,6 +371,7 @@ export const usePatternsStore = defineStore('patterns', () => {
           if (li >= 0) patterns.value[li] = cloneRow(withId)
           else patterns.value.push(cloneRow(withId))
         }
+        markSaved(saved)
         return { data: saved, error: null }
       }
     } catch (err: any) {
@@ -347,7 +381,7 @@ export const usePatternsStore = defineStore('patterns', () => {
   }
 
   return {
-    patterns, pitNames, loading, saving, error, loadedWeekId,
+    patterns, pitNames, loading, saving, error, loadedWeekId, hasUnsavedChanges,
     monthlyPatterns, monthlyLoading, loadedMonth,
     loadByWeek, loadByMonth, loadByRange, save, updateRow, updateById, deleteById, upsertMany,
   }

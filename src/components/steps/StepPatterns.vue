@@ -248,7 +248,7 @@
           <span class="kbd">Tab</span><span>to edit fields</span>
         </span>
         <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="saveAndNext">
-          {{ saving ? 'Saving…' : (locked && !hasUnsavedNew) ? 'Go to drill log' : 'Save plan & go to drill log' }}
+          {{ saving ? 'Saving…' : needsSave ? 'Save plan & go to drill log' : 'Go to drill log' }}
         </button>
       </div>
     </div>
@@ -306,6 +306,8 @@ const importUnparsedIds = ref([]);
 const importSkippedSections = ref(0);
 
 const hasUnsavedNew = computed(() => patterns.value.some((p) => p._unsaved));
+// A plan saved once (and not changed since) isn't saved again: the button just moves on.
+const needsSave = computed(() => hasUnsavedNew.value || patternsStore.hasUnsavedChanges);
 const isPitAllUnsaved = computed(() => {
   const pitRows = byPit.value[pit.value] || [];
   return pitRows.length > 0 && pitRows.every((r) => r._unsaved);
@@ -368,8 +370,10 @@ watch(
   async (weekId) => {
     const id = Number(weekId);
     if (weekId != null && !Number.isNaN(id)) {
-      await patternsStore.loadByWeek(id);
-      await drillLogStore.loadByWeek(id);
+      // Data Entry already loads the week. Loading it again each time this step opens
+      // replaced the rows a moment later, wiping whatever had been typed meanwhile.
+      if (Number(patternsStore.loadedWeekId) !== id) await patternsStore.loadByWeek(id);
+      if (Number(drillLogStore.loadedWeekId) !== id) await drillLogStore.loadByWeek(id);
     }
   },
   { immediate: true },
@@ -809,7 +813,11 @@ async function removePatternRow(row) {
 }
 
 async function saveAndNext() {
-  if (props.locked && !hasUnsavedNew.value) { emit('next'); return; }
+  if (!needsSave.value) {
+    emit('plan-saved');
+    emit('next');
+    return;
+  }
   saving.value = true;
   flash.value = '';
   const { error: err } = await patternsStore.save();

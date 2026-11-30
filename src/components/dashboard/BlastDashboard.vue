@@ -255,7 +255,8 @@ const summary = computed(() => {
 function fmtInt(v) { return Number(Math.round(v || 0)).toLocaleString('en-US'); }
 function fmtDec(v) { return Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
 function fmtDiff(v) { return Number(Math.round(v || 0)).toLocaleString('en-US'); }
-function fmtPct(p) { return p == null ? '#DIV/0!' : `${Math.round(p * 100)}%`; }
+// No plan to divide by: a dash, not a spreadsheet error.
+function fmtPct(p) { return p == null ? '—' : `${Math.round(p * 100)}%`; }
 function diffClass(v) {
   if (!v) return '';
   return v < 0 ? 'bd-neg' : 'bd-pos';

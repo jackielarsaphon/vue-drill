@@ -321,7 +321,8 @@ function fmtDiff(v) {
   return Number(Math.round(v || 0)).toLocaleString('en-US');
 }
 function fmtPct(p) {
-  return p == null ? '#DIV/0!' : `${Math.round(p * 100)}%`;
+  // No plan to divide by: a dash, like the rate columns, not a spreadsheet error.
+  return p == null ? '—' : `${Math.round(p * 100)}%`;
 }
 function fmtRate(v) {
   return v == null ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

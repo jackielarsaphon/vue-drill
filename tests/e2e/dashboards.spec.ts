@@ -27,3 +27,20 @@ test.describe('Daily Plan dashboard', () => {
     expect(box?.width).toBeGreaterThan(100);
   });
 });
+
+// A percentage with no plan behind it shows a dash, not "#DIV/0!".
+for (const tab of ['Daily Plan', 'Blast']) {
+  test(`${tab} dashboard: no "#DIV/0!" when there is no plan`, async ({ page, signIn }) => {
+    await signIn('admin');
+    await openFromSidebar(page, 'Dashboards');
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    const start = page.locator('input[type="date"]').nth(0);
+    await expect(start).toBeVisible();
+    // May 2026 has no demo plan, so every percentage has nothing to divide by.
+    await page.locator('input[type="date"]').nth(1).fill('2026-05-10');
+    await start.fill('2026-05-01');
+    await expect(page.locator('table').first()).toBeVisible();
+    await expect(page.getByText('#DIV/0!')).toHaveCount(0);
+    await expect(page.locator('td', { hasText: /^—$/ }).first()).toBeVisible();
+  });
+}

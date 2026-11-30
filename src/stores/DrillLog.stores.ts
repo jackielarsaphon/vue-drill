@@ -165,6 +165,53 @@ export const useDrillLogStore = defineStore('drillLog', () => {
     }
   }
 
+  // ── loadPatternHistory ─────────────────────────────────────────────────────
+  // Every entry of one pattern, from every week. A carried pattern was drilled in
+  // earlier weeks, and those entries are what its progress is made of; `drillLog`
+  // only holds the open week's. Kept apart from `error` so Data Entry doesn't read
+  // a failure here as the week not loading.
+  const patternHistory   = ref<any[]>([])
+  const historyPatternId = ref('')
+  const historyLoading   = ref(false)
+  const historyError     = ref('')
+  let historySeq = 0
+  async function loadPatternHistory(patternId: string) {
+    const seq = ++historySeq
+    historyPatternId.value = patternId
+    historyError.value = ''
+    if (!patternId) {
+      patternHistory.value = []
+      return
+    }
+    historyLoading.value = true
+    try {
+      let rows: any[]
+      if (isSupabaseConfigured()) {
+        const sb = configuredClient()
+        const { data, error: err } = await sb
+          .from('tdl_drill_log')
+          .select('*')
+          .eq('pattern_id', patternId)
+          .order('work_date', { ascending: false })
+          .order('id',        { ascending: false })
+        if (seq !== historySeq) return
+        if (err) throw err
+        rows = data ?? []
+      } else {
+        await new Promise((r) => setTimeout(r, 40))
+        if (seq !== historySeq) return
+        rows = (DRILL_LOG as any[]).filter((e) => e.pattern_id === patternId).map((e) => cloneRow(e))
+      }
+      patternHistory.value = rows
+    } catch (err: any) {
+      if (seq !== historySeq) return
+      patternHistory.value = []
+      historyError.value = err?.message ?? String(err)
+    } finally {
+      if (seq === historySeq) historyLoading.value = false
+    }
+  }
+
   // ── upsertEntry ────────────────────────────────────────────────────────────
   async function upsertEntry(entry: any) {
     saving.value = true
@@ -252,6 +299,7 @@ export const useDrillLogStore = defineStore('drillLog', () => {
   return {
     drillLog, loading, saving, error, loadedWeekId,
     monthlyDrillLog, monthlyLoading, loadedMonth,
-    loadByWeek, loadByMonth, loadByRange, upsertEntry, deleteEntry,
+    patternHistory, historyPatternId, historyLoading, historyError,
+    loadByWeek, loadByMonth, loadByRange, loadPatternHistory, upsertEntry, deleteEntry,
   }
 })

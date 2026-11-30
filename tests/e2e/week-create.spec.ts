@@ -183,6 +183,35 @@ test.describe('Create next week', () => {
     await expect(page.locator('.week-status')).toHaveText('active');
   });
 
+  test("the Drill log lists a carried pattern's entries from earlier weeks, read-only", async ({ page }) => {
+    // Drilled 12 times in Week 16 and carried to Week 17 unfinished.
+    const PID = 'NLU01_190RL_5M_104_PRO';
+    const recentRows = page.locator('.recent-table-wrap tbody tr');
+
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await page.getByRole('button', { name: 'Go to drill log' }).click();
+    await expect(page.locator('.stepper .step[data-state="active"] .step-label')).toHaveText('Drill log');
+
+    await page.getByPlaceholder('Filter patterns...').fill(PID); // a filter opens every pit
+    await page.locator('.log-list-item', { hasText: PID }).click();
+
+    // Week 17 has no entries of its own yet; all 12 come from Week 16, with the range opened to show them.
+    await expect(recentRows).toHaveCount(12);
+    await expect(recentRows.filter({ hasText: 'Wk 16' })).toHaveCount(12);
+    await expect(recentRows.first().getByRole('button')).toHaveCount(0); // edited from Week 16, not here
+    await expect(page.locator('.recent-date-range input.mono').first()).toHaveValue('10/4/2026'); // its first entry
+
+    // A date typed in stays (it used to jump back to the week's first day).
+    const from = page.locator('.recent-date-range input.mono').first();
+    await from.fill('15/4/2026');
+    await from.press('Enter');
+    await expect(from).toHaveValue('15/4/2026');
+    await expect(recentRows).toHaveCount(1);
+  });
+
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {
     const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
     const topButton = page.getByRole('button', { name: /^(save plan|plan saved|saving…)$/i });

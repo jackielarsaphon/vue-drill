@@ -246,10 +246,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(e, i) in recent" :key="i" :data-editing="editingId === e.id ? 'true' : undefined">
+            <tr v-for="(e, i) in recent" :key="e.id ?? i" :data-editing="editingId === e.id ? 'true' : undefined">
               <td class="num">
                 <input v-if="editingId === e.id" v-model="date" type="date" class="inline-date" />
                 <span v-else>{{ fmtTableDate(e.work_date) }}</span>
+                <span v-if="isOtherWeek(e)" class="mono dim other-week" title="Logged in an earlier week: edit it from that week">Wk {{ e.week_id }}</span>
               </td>
               <td>
                 <span
@@ -266,7 +267,8 @@
               <td class="num r"><strong>{{ fnum(e.total_drilling_m, 1) }}</strong></td>
               <td class="num r"><strong>{{ fnum((Number(e.total_drilling_m) || 0) + (Number(e.redrill_m) || 0), 1) }}</strong></td>
               <td class="num r">{{ fnum(e.smu_hr, 1) }}</td>
-              <td class="c" style="white-space: nowrap">
+              <td v-if="isOtherWeek(e)" />
+              <td v-else class="c" style="white-space: nowrap">
                 <button type="button" class="btn" data-variant="ghost" data-size="sm" style="padding: 0 6px" @click="loadEntry(e)">
                   <span class="ic"><component :is="I.edit" /></span>
                 </button>
@@ -670,12 +672,35 @@ const recentTo = ref(dateInput(TODAY));
 const recentFromText = ref('');
 const recentToText = ref(toDisplayDate(dateInput(TODAY)));
 
-watchEffect(() => {
-  if (props.week?.week_start) {
-    recentFrom.value = dateInput(props.week.week_start);
-    recentFromText.value = toDisplayDate(recentFrom.value);
-  }
-});
+// The table also lists the pattern's entries from earlier weeks: a carried pattern's
+// progress was drilled there, and this week's log alone left the table empty.
+watch(pid, (id) => drillLogStore.loadPatternHistory(id), { immediate: true });
+// Filtered by pattern too: right after a switch the store still holds the last pattern's.
+const earlierWeekEntries = computed(() =>
+  drillLogStore.patternHistory.filter((e) => e.pattern_id === pid.value && Number(e.week_id) !== weekId.value),
+);
+// The range starts on the week's first day, or on the pattern's first entry if that is
+// earlier, so all of it shows without editing the dates. Only another week or pattern
+// resets it: a date typed in stays. (This used to be a watchEffect that also read the
+// date it set, so it put the week's first day back after every change, typed or not.)
+watch(
+  [() => props.week?.week_start, earlierWeekEntries],
+  ([start, rows]) => {
+    const weekStart = start ? dateInput(start) : '';
+    const first = rows.reduce((min, e) => {
+      const d = dateInput(e.work_date);
+      return d && (!min || d < min) ? d : min;
+    }, '');
+    const from = first && (!weekStart || first < weekStart) ? first : weekStart;
+    if (!from) return;
+    recentFrom.value = from;
+    recentFromText.value = toDisplayDate(from);
+  },
+  { immediate: true },
+);
+function isOtherWeek(e) {
+  return Number(e.week_id) !== weekId.value;
+}
 
 function onRecentFromBlur() {
   const iso = parseDisplayDate(recentFromText.value);
@@ -694,13 +719,14 @@ function onNativeRecentTo(iso) { recentTo.value = iso; recentToText.value = toDi
 const recent = computed(() => {
   const from = recentFrom.value;
   const to = recentTo.value;
-  return DRILL_LOG.value
+  // This week's entries come from the week's log, which saves and deletes keep current.
+  return [...DRILL_LOG.value.filter((e) => !isOtherWeek(e)), ...earlierWeekEntries.value]
     .filter((e) => {
       if (e.pattern_id !== pid.value) return false;
       const d = dateInput(e.work_date);
       return (!from || d >= from) && (!to || d <= to);
     })
-    .sort((a, b) => dateInput(b.work_date).localeCompare(dateInput(a.work_date)));
+    .sort((a, b) => dateInput(b.work_date).localeCompare(dateInput(a.work_date)) || Number(b.id || 0) - Number(a.id || 0));
 });
 
 function fmtShortDate(value) {
@@ -1334,6 +1360,11 @@ tr[data-editing="true"] td {
   margin-bottom: 8px;
 }
 
+.other-week {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
 .recent-table-wrap {
   overflow-x: auto;
 }

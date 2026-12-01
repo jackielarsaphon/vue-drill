@@ -185,7 +185,8 @@
                 class="mono pattern-input"
                 :value="p.pattern_id"
                 :disabled="locked && !p._unsaved"
-                :style="{ borderBottomColor: valid(p) ? 'transparent' : 'var(--red)' }"
+                :style="{ borderBottomColor: valid(p) && !isDuplicate(p) ? 'transparent' : 'var(--red)' }"
+                :title="isDuplicate(p) ? 'Pattern ID นี้มีอยู่แล้วในสัปดาห์นี้' : undefined"
                 @change="updatePatternId(p, $event.target.value)"
               />
             </td>
@@ -243,6 +244,8 @@
     <div style="padding: 16px; display: flex; justify-content: space-between; border-top: 1px solid var(--line)">
       <button type="button" class="btn" @click="emit('back')"><span class="ic"><component :is="I.chevL" /></span>Back</button>
       <div style="display: flex; gap: 14px; align-items: center">
+        <!-- Next to the button: the card-top flash is out of view when scrolled down here. -->
+        <span v-if="footerError" class="save-error" role="alert">{{ footerError }}</span>
         <span class="foot-hint" style="padding: 0; gap: 8px">
           <span>Effective plan = <span class="mono">plan - carried</span></span>
           <span class="kbd">Tab</span><span>to edit fields</span>
@@ -253,6 +256,59 @@
       </div>
     </div>
   </Card>
+
+  <div v-if="duplicateConfirm" class="modal-backdrop" @click.self="cancelDuplicateSave">
+    <div class="modal-panel dup-panel" role="alertdialog" aria-modal="true" aria-labelledby="dup-save-title">
+      <div class="modal-head">
+        <h2 id="dup-save-title">ข้อมูลซ้ำ — ยืนยันจะบันทึกไหม</h2>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="saving" @click="cancelDuplicateSave">
+          <component :is="I.x" />
+        </button>
+      </div>
+      <p class="modal-text">
+        พบ Pattern ID ซ้ำในสัปดาห์นี้ {{ duplicateConfirm.length }} รายการ
+        ระบบเก็บได้ 1 แถวต่อ pattern ต่อสัปดาห์
+      </p>
+      <div class="dup-scroll">
+        <table class="tbl dup-tbl">
+          <thead>
+            <tr>
+              <th>Pattern ID</th>
+              <th class="c">#</th>
+              <th class="r">Holes</th>
+              <th class="r">Plan m</th>
+              <th class="c">Blast date</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="g in duplicateConfirm" :key="g.pattern_id">
+              <tr v-for="(r, i) in [g.keep, ...g.drop]" :key="i" :class="i ? 'dup-drop' : ''">
+                <td class="mono">{{ i ? '' : g.pattern_id }}</td>
+                <td class="c mono dim">{{ r.pit_priority }}</td>
+                <td class="num r">{{ fnum(Number(r.num_holes), 2) }}</td>
+                <td class="num r">{{ fnum(Number(r.plan_total_drilling_m), 1) }}</td>
+                <td class="c mono">{{ isRealDate(r.planned_blast_date) ? fmtShortDate(r.planned_blast_date) : '—' }}</td>
+                <td>
+                  <span v-if="i" class="dup-tag" data-kind="drop">ไม่บันทึก</span>
+                  <span v-else class="dup-tag">เก็บไว้</span>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <p class="modal-note">
+        กด “ยืนยันบันทึก” — เก็บแถวเดิมไว้ ตัดแถวที่ซ้ำออก แล้วบันทึกที่เหลือและไปหน้า Drill log
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn" :disabled="saving" @click="cancelDuplicateSave">ยกเลิก</button>
+        <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="confirmDuplicateSave">
+          {{ saving ? 'กำลังบันทึก…' : 'ยืนยันบันทึก' }}
+        </button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup>
@@ -304,6 +360,22 @@ const importPreview = ref(null);
 const previewFileName = ref('');
 const importUnparsedIds = ref([]);
 const importSkippedSections = ref(0);
+
+const saveError = ref('');
+const { duplicatePatternIds: duplicateIds } = storeToRefs(patternsStore);
+const footerError = computed(() =>
+  duplicateIds.value.length
+    ? `Pattern ID ซ้ำในสัปดาห์นี้: ${duplicateIds.value.join(', ')}`
+    : saveError.value,
+);
+// Open while the save waits for the user to confirm dropping duplicate rows:
+// [{ pattern_id, keep, drop: [row, ...] }]
+const duplicateConfirm = ref(null);
+
+function isDuplicate(p) {
+  return duplicateIds.value.includes(p.pattern_id)
+    && patterns.value.filter((r) => r.pattern_id === p.pattern_id && Number(r.week_id) === Number(p.week_id)).length > 1;
+}
 
 const hasUnsavedNew = computed(() => patterns.value.some((p) => p._unsaved));
 // A plan saved once (and not changed since) isn't saved again: the button just moves on.
@@ -812,7 +884,53 @@ async function removePatternRow(row) {
   return { error: null };
 }
 
+// Rows sharing a (pattern_id, week_id) — the database holds only one of each.
+// The row already in the database stays (once the plan is saved it is read-only,
+// as the import treats it); a row added on top of it is the one dropped.
+function duplicateGroups() {
+  const groups = new Map();
+  for (const p of patterns.value) {
+    const key = `${p.pattern_id}|${Number(p.week_id)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  return [...groups.values()]
+    .filter((g) => g.length > 1)
+    .map((g) => {
+      const keep = g.find((r) => r.id && !r._unsaved) || g[0];
+      return { pattern_id: keep.pattern_id, keep, drop: g.filter((r) => r !== keep) };
+    });
+}
+
 async function saveAndNext() {
+  saveError.value = '';
+  const groups = duplicateGroups();
+  if (groups.length) {
+    duplicateConfirm.value = groups;
+    return;
+  }
+  await savePlanAndNext();
+}
+
+function cancelDuplicateSave() {
+  if (!saving.value) duplicateConfirm.value = null;
+}
+
+async function confirmDuplicateSave() {
+  // Only taken out of the list here: a dropped row is never one the database holds,
+  // so nothing is deleted there.
+  for (const g of duplicateConfirm.value || []) {
+    for (const row of g.drop) {
+      const index = patterns.value.indexOf(row);
+      if (index >= 0) patterns.value.splice(index, 1);
+    }
+  }
+  touch();
+  await savePlanAndNext();
+  duplicateConfirm.value = null;
+}
+
+async function savePlanAndNext() {
   if (!needsSave.value) {
     emit('plan-saved');
     emit('next');
@@ -824,7 +942,7 @@ async function saveAndNext() {
   saving.value = false;
   if (err) {
     const detail = [err.message, err.details, err.hint, err.code].filter(Boolean).join(' | ');
-    flash.value = `Save failed: ${detail || String(err)}`;
+    saveError.value = `Save failed: ${detail || String(err)}`;
     return;
   }
   emit('plan-saved');
@@ -843,6 +961,48 @@ onUnmounted(() => clearTimeout(flashTimer));
 </script>
 
 <style scoped>
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.35);
+}
+.modal-panel {
+  width: min(400px, 100%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+.modal-panel.dup-panel { width: min(600px, 100%); }
+.modal-head {
+  display: flex; align-items: center;
+  justify-content: space-between; gap: 12px;
+  margin-bottom: 12px;
+}
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal-text { margin: 0; font-size: 13px; color: var(--ink); }
+.modal-note { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dup-scroll { margin-top: 12px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.dup-tbl { font-size: 12px; }
+.dup-tbl tr.dup-drop td { color: var(--ink-3); text-decoration: line-through; }
+.dup-tbl tr.dup-drop td:last-child { text-decoration: none; }
+.dup-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 11px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.dup-tag[data-kind="drop"] { background: var(--surface-2); color: var(--red); }
+.save-error {
+  max-width: 520px;
+  font-size: 12px;
+  color: var(--red);
+}
 .pattern-input,
 .edit-cell {
   height: 26px;

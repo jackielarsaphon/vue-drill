@@ -214,6 +214,48 @@ test.describe('Create next week', () => {
     await expect(recentRows.filter({ hasText: /Wk \d+/ })).toHaveCount(0); // no week label
   });
 
+  test('a pattern added again with a carried pattern ID asks first, then saves without the duplicate', async ({ page }) => {
+    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
+    const dialog = page.getByRole('alertdialog', { name: 'ข้อมูลซ้ำ — ยืนยันจะบันทึกไหม' });
+    const saveButton = page.getByRole('button', { name: 'Save plan & go to drill log' });
+    const patternIds = () => page.locator('.pattern-input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+
+    // Week 17 with its plan confirmed: the carried rows are read-only, as on site.
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+    await page.getByRole('button', { name: 'Go to drill log' }).click();
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    await expect(activeStep).toHaveText('Blast patterns');
+
+    const carriedId = await page.locator('.pattern-input').first().inputValue();
+    await page.getByRole('button', { name: 'Add pattern', exact: true }).click();
+    const added = page.locator('.pattern-input:enabled');
+    await added.fill(carriedId);
+    await added.press('Tab');
+    expect((await patternIds()).filter((id) => id === carriedId)).toHaveLength(2);
+    await expect(page.getByText(`Pattern ID ซ้ำในสัปดาห์นี้: ${carriedId}`)).toBeVisible();
+
+    // Cancel keeps both rows and stays on the plan.
+    await saveButton.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(carriedId);
+    await expect(dialog.locator('tr.dup-drop')).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(activeStep).toHaveText('Blast patterns');
+
+    // Confirm drops the added row, keeps the carried one, and moves on.
+    await saveButton.click();
+    await dialog.getByRole('button', { name: 'ยืนยันบันทึก' }).click();
+    await expect(activeStep).toHaveText('Drill log');
+    await page.locator('.stepper .step').nth(1).click();
+    expect((await patternIds()).filter((id) => id === carriedId)).toHaveLength(1);
+    await expect(page.locator('.pattern-input:enabled')).toHaveCount(0);
+  });
+
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {
     const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
     const topButton = page.getByRole('button', { name: /^(save plan|plan saved|saving…)$/i });

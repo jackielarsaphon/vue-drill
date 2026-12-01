@@ -214,8 +214,29 @@ export const usePatternsStore = defineStore('patterns', () => {
   }
 
   // ── save (bulk upsert) ────────────────────────────────────────────────────
+  // tdl_patterns allows one row per (pattern_id, week_id). Two such rows in one upsert make
+  // Postgres refuse the whole batch ("ON CONFLICT DO UPDATE command cannot affect row a
+  // second time"), e.g. a pattern added by hand that was already carried into the week.
+  const duplicatePatternIds = computed(() => {
+    const seen = new Set<string>()
+    const dups = new Set<string>()
+    for (const p of patterns.value) {
+      const key = rowKey(p)
+      if (seen.has(key)) dups.add(p.pattern_id)
+      else seen.add(key)
+    }
+    return [...dups]
+  })
+
   async function save() {
     if (!patterns.value.length) return { error: null }
+    if (duplicatePatternIds.value.length) {
+      return {
+        error: new Error(
+          `Pattern ID ซ้ำในสัปดาห์เดียวกัน: ${duplicatePatternIds.value.join(', ')} — ลบหรือแก้แถวที่ซ้ำก่อนบันทึก`,
+        ),
+      }
+    }
     saving.value = true
     try {
       if (isSupabaseConfigured()) {
@@ -399,7 +420,7 @@ export const usePatternsStore = defineStore('patterns', () => {
   }
 
   return {
-    patterns, pitNames, loading, saving, error, loadedWeekId, hasUnsavedChanges,
+    patterns, pitNames, loading, saving, error, loadedWeekId, hasUnsavedChanges, duplicatePatternIds,
     monthlyPatterns, monthlyLoading, loadedMonth,
     loadByWeek, loadByMonth, loadByRange, save, updateRow, updateById, deleteById, upsertMany,
   }

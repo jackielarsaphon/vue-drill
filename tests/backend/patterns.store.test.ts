@@ -92,6 +92,17 @@ describe('hasUnsavedChanges: whether "Save plan" has anything to write', () => {
     expect(store.hasUnsavedChanges).toBe(false);
   });
 
+  test('a pattern added again in the same week is refused before it reaches the database', async () => {
+    const store = usePatternsStore();
+    await store.loadByWeek(49);
+    store.patterns.push({ ...store.patterns[0], id: undefined, pit_priority: 1, _unsaved: true });
+    expect(store.duplicatePatternIds).toEqual(['DSW04B_165RL_5M_102_PRO']);
+
+    const { error } = await store.save();
+    expect(error?.message).toContain('DSW04B_165RL_5M_102_PRO');
+    expect(supabase.requests.filter((r) => r.action === 'upsert')).toHaveLength(0);
+  });
+
   test('a failed save leaves the edit unsaved', async () => {
     const store = usePatternsStore();
     await store.loadByWeek(49);

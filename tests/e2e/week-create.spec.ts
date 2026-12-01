@@ -214,46 +214,78 @@ test.describe('Create next week', () => {
     await expect(recentRows.filter({ hasText: /Wk \d+/ })).toHaveCount(0); // no week label
   });
 
-  test('a pattern added again with a carried pattern ID asks first, then saves without the duplicate', async ({ page }) => {
-    const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
-    const dialog = page.getByRole('alertdialog', { name: 'ข้อมูลซ้ำ — ยืนยันจะบันทึกไหม' });
-    const saveButton = page.getByRole('button', { name: 'Save plan & go to drill log' });
-    const patternIds = () => page.locator('.pattern-input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  test.describe('a pattern added again with a carried pattern ID', () => {
+    const activeStep = (page: Page) => page.locator('.stepper .step[data-state="active"] .step-label');
+    const dupDialog = (page: Page) => page.getByRole('alertdialog', { name: 'ข้อมูลซ้ำ — ยืนยันจะบันทึกไหม' });
+    const saveButton = (page: Page) => page.getByRole('button', { name: 'Save plan & go to drill log' });
+    // [pattern ID, holes] of each row in the plan table
+    const planRows = (page: Page) => page.locator('.tbl tbody tr').evaluateAll((trs) => trs
+      .map((tr) => [
+        (tr.querySelector('.pattern-input') as HTMLInputElement | null)?.value,
+        (tr.querySelector('.holes-cell') as HTMLInputElement | null)?.value,
+      ])
+      .filter(([id]) => id));
 
-    // Week 17 with its plan confirmed: the carried rows are read-only, as on site.
-    await page.getByRole('button', { name: 'Create next week' }).click();
-    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
-    await expect(weekLabel(page)).toHaveText('Week 17');
-    await page.getByRole('button', { name: 'Continue to patterns →' }).click();
-    await page.getByRole('button', { name: 'Go to drill log' }).click();
-    await expect(activeStep).toHaveText('Drill log');
-    await page.locator('.stepper .step').nth(1).click();
-    await expect(activeStep).toHaveText('Blast patterns');
+    // Week 17 with its plan confirmed — the carried rows read-only, as on site — and a
+    // pattern added by hand with 123 holes under the first carried row's ID.
+    test.beforeEach(async ({ page }) => {
+      await page.getByRole('button', { name: 'Create next week' }).click();
+      await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+      await expect(weekLabel(page)).toHaveText('Week 17');
+      await page.getByRole('button', { name: 'Continue to patterns →' }).click();
+      await page.getByRole('button', { name: 'Go to drill log' }).click();
+      await expect(activeStep(page)).toHaveText('Drill log');
+      await page.locator('.stepper .step').nth(1).click();
+      await expect(activeStep(page)).toHaveText('Blast patterns');
 
-    const carriedId = await page.locator('.pattern-input').first().inputValue();
-    await page.getByRole('button', { name: 'Add pattern', exact: true }).click();
-    const added = page.locator('.pattern-input:enabled');
-    await added.fill(carriedId);
-    await added.press('Tab');
-    expect((await patternIds()).filter((id) => id === carriedId)).toHaveLength(2);
-    await expect(page.getByText(`Pattern ID ซ้ำในสัปดาห์นี้: ${carriedId}`)).toBeVisible();
+      await page.getByRole('button', { name: 'Add pattern', exact: true }).click();
+      await page.locator('.holes-cell:enabled').fill('123');
+      await page.locator('.holes-cell:enabled').press('Tab');
+      const added = page.locator('.pattern-input:enabled');
+      await added.fill(await page.locator('.pattern-input').first().inputValue());
+      await added.press('Tab');
+    });
 
-    // Cancel keeps both rows and stays on the plan.
-    await saveButton.click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(carriedId);
-    await expect(dialog.locator('tr.dup-drop')).toHaveCount(1);
-    await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
-    await expect(dialog).toBeHidden();
-    await expect(activeStep).toHaveText('Blast patterns');
+    test('Cancel or "use the existing row" keeps the carried values', async ({ page }) => {
+      const [carriedId, carriedHoles] = (await planRows(page))[0];
+      expect((await planRows(page)).filter(([id]) => id === carriedId)).toHaveLength(2);
+      await expect(page.getByText(`Pattern ID ซ้ำในสัปดาห์นี้: ${carriedId}`)).toBeVisible();
 
-    // Confirm drops the added row, keeps the carried one, and moves on.
-    await saveButton.click();
-    await dialog.getByRole('button', { name: 'ยืนยันบันทึก' }).click();
-    await expect(activeStep).toHaveText('Drill log');
-    await page.locator('.stepper .step').nth(1).click();
-    expect((await patternIds()).filter((id) => id === carriedId)).toHaveLength(1);
-    await expect(page.locator('.pattern-input:enabled')).toHaveCount(0);
+      // Cancel keeps both rows and stays on the plan.
+      await saveButton(page).click();
+      await expect(dupDialog(page)).toBeVisible();
+      await expect(dupDialog(page)).toContainText(carriedId!);
+      await expect(dupDialog(page).locator('tr.dup-new')).toHaveCount(1);
+      await dupDialog(page).getByRole('button', { name: 'ยกเลิก' }).click();
+      await expect(dupDialog(page)).toBeHidden();
+      await expect(activeStep(page)).toHaveText('Blast patterns');
+
+      await saveButton(page).click();
+      await dupDialog(page).getByRole('button', { name: 'ใช้แถวเดิม' }).click();
+      await expect(activeStep(page)).toHaveText('Drill log');
+      await page.locator('.stepper .step').nth(1).click();
+      expect((await planRows(page)).filter(([id]) => id === carriedId)).toEqual([[carriedId, carriedHoles]]);
+      await expect(page.locator('.pattern-input:enabled')).toHaveCount(0);
+    });
+
+    test('"save the new values" writes them over the carried row, still saved when the week opens again', async ({ page }) => {
+      const [carriedId, carriedHoles] = (await planRows(page))[0];
+      expect(carriedHoles).not.toBe('123');
+
+      await saveButton(page).click();
+      await dupDialog(page).getByRole('button', { name: 'บันทึกค่าใหม่' }).click();
+      await expect(activeStep(page)).toHaveText('Drill log');
+
+      await page.getByRole('button', { name: 'Previous week' }).click();
+      await expect(weekLabel(page)).toHaveText('Week 16');
+      await openWeekHeader(page);
+      await page.getByRole('button', { name: 'Next week', exact: true }).click();
+      await expect(weekLabel(page)).toHaveText('Week 17');
+      await expect(activeStep(page)).toHaveText('Drill log');
+      await page.locator('.stepper .step').nth(1).click();
+      expect((await planRows(page)).filter(([id]) => id === carriedId)).toEqual([[carriedId, '123']]);
+      await expect(page.locator('.pattern-input:enabled')).toHaveCount(0);
+    });
   });
 
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {

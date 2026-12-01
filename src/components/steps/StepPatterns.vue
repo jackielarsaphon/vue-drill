@@ -267,7 +267,7 @@
       </div>
       <p class="modal-text">
         พบ Pattern ID ซ้ำในสัปดาห์นี้ {{ duplicateConfirm.length }} รายการ
-        ระบบเก็บได้ 1 แถวต่อ pattern ต่อสัปดาห์
+        ระบบเก็บได้ 1 แถวต่อ pattern ต่อสัปดาห์ — เลือกค่าที่จะบันทึก
       </p>
       <div class="dup-scroll">
         <table class="tbl dup-tbl">
@@ -277,34 +277,41 @@
               <th class="c">#</th>
               <th class="r">Holes</th>
               <th class="r">Plan m</th>
+              <th class="r">Vol bcm</th>
               <th class="c">Blast date</th>
               <th />
             </tr>
           </thead>
           <tbody>
             <template v-for="g in duplicateConfirm" :key="g.pattern_id">
-              <tr v-for="(r, i) in [g.keep, ...g.drop]" :key="i" :class="i ? 'dup-drop' : ''">
+              <tr v-for="(r, i) in [g.keep, ...g.drop]" :key="i" :class="i ? 'dup-new' : ''">
                 <td class="mono">{{ i ? '' : g.pattern_id }}</td>
                 <td class="c mono dim">{{ r.pit_priority }}</td>
                 <td class="num r">{{ fnum(Number(r.num_holes), 2) }}</td>
                 <td class="num r">{{ fnum(Number(r.plan_total_drilling_m), 1) }}</td>
+                <td class="num r">{{ fnum(Number(r.plan_blast_vol_bcm)) }}</td>
                 <td class="c mono">{{ isRealDate(r.planned_blast_date) ? fmtShortDate(r.planned_blast_date) : '—' }}</td>
                 <td>
-                  <span v-if="i" class="dup-tag" data-kind="drop">ไม่บันทึก</span>
-                  <span v-else class="dup-tag">เก็บไว้</span>
+                  <span v-if="i" class="dup-tag" data-kind="new">ค่าใหม่</span>
+                  <span v-else class="dup-tag">แถวเดิม</span>
                 </td>
               </tr>
             </template>
           </tbody>
         </table>
       </div>
-      <p class="modal-note">
-        กด “ยืนยันบันทึก” — เก็บแถวเดิมไว้ ตัดแถวที่ซ้ำออก แล้วบันทึกที่เหลือและไปหน้า Drill log
-      </p>
+      <ul class="modal-note dup-choices">
+        <li>
+          <strong>บันทึกค่าใหม่</strong> — ค่าใหม่ (#, Holes, Plan m, Vol bcm, Blast date ถ้าใส่) แทนที่แถวเดิมในฐานข้อมูล
+          ความคืบหน้าการเจาะและผลระเบิดของแถวเดิมยังอยู่
+        </li>
+        <li><strong>ใช้แถวเดิม</strong> — ไม่บันทึกแถวที่เพิ่มใหม่</li>
+      </ul>
       <div class="modal-actions">
         <button type="button" class="btn" :disabled="saving" @click="cancelDuplicateSave">ยกเลิก</button>
-        <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="confirmDuplicateSave">
-          {{ saving ? 'กำลังบันทึก…' : 'ยืนยันบันทึก' }}
+        <button type="button" class="btn" :disabled="saving" @click="confirmDuplicateSave('keep')">ใช้แถวเดิม</button>
+        <button type="button" class="btn" data-variant="primary" :disabled="saving" @click="confirmDuplicateSave('replace')">
+          {{ saving ? 'กำลังบันทึก…' : 'บันทึกค่าใหม่' }}
         </button>
       </div>
     </div>
@@ -885,8 +892,9 @@ async function removePatternRow(row) {
 }
 
 // Rows sharing a (pattern_id, week_id) — the database holds only one of each.
-// The row already in the database stays (once the plan is saved it is read-only,
-// as the import treats it); a row added on top of it is the one dropped.
+// The row already in the database is the one kept (its id, drilling progress, blast
+// results and carryover link stay); a row added on top of it either gives that row
+// its plan values ('replace') or is dropped ('keep').
 function duplicateGroups() {
   const groups = new Map();
   for (const p of patterns.value) {
@@ -916,10 +924,23 @@ function cancelDuplicateSave() {
   if (!saving.value) duplicateConfirm.value = null;
 }
 
-async function confirmDuplicateSave() {
-  // Only taken out of the list here: a dropped row is never one the database holds,
-  // so nothing is deleted there.
+// What the plan table enters for a pattern. Type, RL and bench are part of the
+// pattern ID, so rows with the same ID already agree on them.
+const PLAN_FIELDS = ['pit_priority', 'num_holes', 'plan_total_drilling_m', 'plan_blast_vol_bcm', 'planned_blast_date'];
+
+async function confirmDuplicateSave(mode) {
   for (const g of duplicateConfirm.value || []) {
+    if (mode === 'replace') {
+      const incoming = g.drop[g.drop.length - 1]; // the row added last
+      for (const field of PLAN_FIELDS) {
+        // No blast date typed in the new row: keep the one already planned.
+        if (field === 'planned_blast_date' && !isRealDate(incoming[field])) continue;
+        g.keep[field] = incoming[field];
+      }
+      recalcPattern(g.keep);
+    }
+    // Only taken out of the list here: a dropped row is never one the database holds,
+    // so nothing is deleted there.
     for (const row of g.drop) {
       const index = patterns.value.indexOf(row);
       if (index >= 0) patterns.value.splice(index, 1);
@@ -987,17 +1008,19 @@ onUnmounted(() => clearTimeout(flashTimer));
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .dup-scroll { margin-top: 12px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .dup-tbl { font-size: 12px; }
-.dup-tbl tr.dup-drop td { color: var(--ink-3); text-decoration: line-through; }
-.dup-tbl tr.dup-drop td:last-child { text-decoration: none; }
+.dup-tbl tr.dup-new td { background: var(--surface-2); }
+.dup-choices { padding-left: 18px; }
+.dup-choices li + li { margin-top: 4px; }
 .dup-tag {
   display: inline-block;
+  white-space: nowrap;
   padding: 1px 6px;
   font-size: 11px;
   border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--ink);
 }
-.dup-tag[data-kind="drop"] { background: var(--surface-2); color: var(--red); }
+.dup-tag[data-kind="new"] { background: var(--accent-soft); color: var(--accent, var(--ink)); font-weight: 600; }
 .save-error {
   max-width: 520px;
   font-size: 12px;

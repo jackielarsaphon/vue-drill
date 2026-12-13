@@ -4,9 +4,7 @@ import { test, expect, openFromSidebar } from './fixtures';
 const ADMIN_PAGES = [
   { label: 'Data Entry', path: 'data-entry', shows: '.stepper' },
   { label: 'Plan Daily', path: 'plan-daily', shows: '.page-title:text-is("Plan Daily")' },
-  { label: 'Dashboards', path: 'dashboards', shows: '.page-title:text-is("Management Dashboard")' },
-  { label: 'Daily Progress', path: 'daily-progress', shows: '.daily-progress-shell' },
-  { label: 'Plan Review', path: 'plan-review', shows: '.page-title:text-is("Plan Review")' },
+  { label: 'Dashboards', path: 'dashboards', shows: '.page-title:text-is("Daily Plan vs Actual")' },
   { label: 'Rigs', path: 'rigs', shows: '.page-title:text-is("Drill Rigs")' },
   { label: 'Operators', path: 'operators', shows: '.page-title:text-is("Operators")' },
   { label: 'Reason Codes', path: 'reason-codes', shows: '.page-title:text-is("Reference Codes")' },
@@ -14,11 +12,9 @@ const ADMIN_PAGES = [
 
 // Dashboard tabs: button label, page title, and how many echarts canvases it draws (0 = SVG/table only).
 const DASHBOARD_TABS = [
-  { tab: 'Management', title: 'Management Dashboard', canvases: 0 },
-  { tab: 'Operations', title: 'Operations Dashboard', canvases: 0 },
-  { tab: 'Fuel', title: 'Fuel Dashboard', canvases: 2 },
   { tab: 'Daily Plan', title: 'Daily Plan vs Actual', canvases: 3 },
   { tab: 'Blast', title: 'Blast Volume Plan vs Actual', canvases: 1 },
+  { tab: 'Fuel', title: 'Fuel Dashboard', canvases: 2 },
   { tab: 'DT Report', title: 'Down Time Report', canvases: 0 },
 ];
 
@@ -48,10 +44,10 @@ test.describe('admin', () => {
 });
 
 test.describe('manager', () => {
-  test('lands on the Management dashboard and has no admin pages', async ({ page, signIn }) => {
+  test('lands on the Daily Plan dashboard and has no admin pages', async ({ page, signIn }) => {
     await signIn('manager');
     await expect(page).toHaveURL(/\/dashboards$/);
-    await expect(page.locator('.page-title')).toHaveText('Management Dashboard');
+    await expect(page.locator('.page-title')).toHaveText('Daily Plan vs Actual');
     for (const adminOnly of ['Data Entry', 'Plan Daily', 'Rigs', 'Operators', 'Reason Codes']) {
       await expect(page.locator('.sb-link').filter({ has: page.getByText(adminOnly, { exact: true }) })).toHaveCount(0);
     }

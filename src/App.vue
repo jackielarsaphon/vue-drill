@@ -21,7 +21,7 @@
 
     <main class="main">
       <AppTopbar
-        :title="viewTitle(view, dashWhich)"
+        :title="viewTitle(view)"
         :current-user="currentUser"
         :user-initial="userInitial"
         :role="role"
@@ -49,12 +49,10 @@
             @delete-week="deleteWeekFromHeader"
           />
           <DailyPlanView v-if="view === 'plan-daily'" :week="week" />
-          <DailyProgressView v-if="view === 'daily-progress'" :week="week" />
           <FuelDataView v-if="view === 'fuel-data'" :week="week" />
           <DownTimeView v-if="view === 'down-time'" :week="week" />
           <DownTimeReportView v-if="view === 'dt-report'" :week="week" />
           <ReasonCodeView v-if="view === 'reason-codes'" />
-          <PlanReviewView v-if="view === 'plan-review'" :week="week" />
           <DashboardsView v-if="view === 'dashboards'" v-model:which="dashWhich" :week="week" />
         </template>
         <div v-else-if="role === 'admin'" class="empty-state">
@@ -123,10 +121,8 @@ import TweakSection from './components/tweaks/TweakSection.vue';
 import TweakRadio from './components/tweaks/TweakRadio.vue';
 import DataEntryView from './pages/DataEntryPage.vue';
 import DailyPlanView from './pages/DailyPlanPage.vue';
-import PlanReviewView from './pages/PlanReviewPage.vue';
 import DashboardsView from './pages/DashboardPage.vue';
 import UserAccessView from './pages/UserAccessPage.vue';
-import DailyProgressView from './components/StepDailyProgress.vue';
 import FuelDataView from './pages/FuelDataPage.vue';
 import DownTimeView from './pages/DownTimePage.vue';
 import DownTimeReportView from './pages/DownTimeReportPage.vue';
@@ -146,8 +142,6 @@ const NAV = [
   { id: 'data-entry', label: 'Data Entry', roles: ['admin'], tag: 'admin' },
   { id: 'plan-daily', label: 'Plan Daily', roles: ['admin'], tag: '' },
   { id: 'dashboards', label: 'Dashboards', roles: ['admin', 'manager'], tag: '' },
-  { id: 'daily-progress', label: 'Daily Progress', roles: ['admin', 'manager'], tag: '' },
-  { id: 'plan-review', label: 'Plan Review', roles: ['admin', 'manager'], tag: '' },
   { id: 'user-access', label: 'User Access', roles: ['manager'], tag: '' },
   { id: 'rigs', label: 'Rigs', roles: ['admin'], tag: '' },
   { id: 'operators', label: 'Operators', roles: ['admin'], tag: '' },
@@ -163,7 +157,7 @@ const DEFAULTS = {
 const view = ref('user-access');
 const sidebarOpen = ref(false);
 const weekIdx = ref(0);
-const dashWhich = ref('mgmt');
+const dashWhich = ref('daily');
 const loggedIn = ref(!isSupabaseConfigured());
 const loginName = ref('');
 const loginPassword = ref('');
@@ -459,11 +453,9 @@ function toIso(d: Date): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-function viewTitle(v: string, dw: string) {
+function viewTitle(v: string) {
   if (v === 'data-entry') return 'Data Entry';
   if (v === 'plan-daily') return 'Plan Daily';
-  if (v === 'plan-review') return 'Plan Review';
-  if (v === 'dashboards') return dw === 'ops' ? 'Operations Dashboard' : 'Management Dashboard';
   if (v === 'user-access') return 'User Access';
   return 'Dashboards';
 }

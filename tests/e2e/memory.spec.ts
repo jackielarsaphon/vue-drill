@@ -16,7 +16,7 @@ async function counters(page: Page, cdp: CDPSession) {
 
 async function roundTrip(page: Page) {
   await openFromSidebar(page, 'Dashboards');
-  await expect(page.locator('.page-title')).toHaveText('Management Dashboard');
+  await expect(page.locator('.page-title')).toHaveText('Daily Plan vs Actual');
   await openFromSidebar(page, 'Plan Daily');
   await expect(page.locator('.page-title')).toHaveText('Plan Daily');
   await openFromSidebar(page, 'Data Entry');

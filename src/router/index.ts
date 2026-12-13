@@ -25,12 +25,6 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['admin'] },
   },
   {
-    path: '/daily-progress',
-    name: 'DailyProgress',
-    component: () => import('../components/StepDailyProgress.vue'),
-    meta: { roles: ['admin'] },
-  },
-  {
     path: '/rigs',
     name: 'Rigs',
     component: () => import('../pages/RigPage.vue'),
@@ -41,12 +35,6 @@ const routes: RouteRecordRaw[] = [
     name: 'Operators',
     component: () => import('../pages/OperatorPage.vue'),
     meta: { roles: ['admin'] },
-  },
-  {
-    path: '/plan-review',
-    name: 'PlanReview',
-    component: () => import('../pages/PlanReviewPage.vue'),
-    meta: { roles: ['admin', 'manager'] },
   },
   {
     path: '/dashboards',

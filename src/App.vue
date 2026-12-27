@@ -259,6 +259,7 @@ async function login() {
 
 async function logout() {
   sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(WEEK_KEY);
   loggedIn.value = false;
   loginPassword.value = '';
   loginError.value = '';
@@ -295,15 +296,27 @@ async function loadWeeksAndPickLatest() {
   }
 }
 
-// Weeks load oldest-first, so without this the app opens on the very first week.
-// Pick the highest week_id rather than the last index — the order is not enforced.
+// The week a tab shows stays the one picked in the week bar, also after a page refresh.
+// It is kept by start date, which a changed Week ID leaves alone.
+const WEEK_KEY = 'tdl-selected-week';
+const startIso = (w: WeekObj) => (w.week_start instanceof Date ? toIso(w.week_start) : String(w.week_start).slice(0, 10));
+const endIso = (w: WeekObj) => (w.week_end instanceof Date ? toIso(w.week_end) : String(w.week_end).slice(0, 10));
+watch(week, (w) => {
+  if (!w || pickingWeek.value) return;
+  try { sessionStorage.setItem(WEEK_KEY, startIso(w)); } catch { /* storage blocked: just don't remember */ }
+});
+
+// Opens the week picked last in this tab, else this week, else the latest one. It used to
+// open the highest Week ID, so Week 52 won over the Week 1 that followed it.
 function selectLatestWeek() {
   if (!weeks.value.length) return;
-  let latest = 0;
-  for (let i = 1; i < weeks.value.length; i += 1) {
-    if (Number(weeks.value[i].week_id) > Number(weeks.value[latest].week_id)) latest = i;
-  }
-  weekIdx.value = latest;
+  let saved = '';
+  try { saved = sessionStorage.getItem(WEEK_KEY) ?? ''; } catch { /* storage blocked */ }
+  const today = toIso(new Date());
+  let idx = saved ? weeks.value.findIndex((w) => startIso(w) === saved) : -1;
+  if (idx < 0) idx = weeks.value.findIndex((w) => startIso(w) <= today && today <= endIso(w));
+  if (idx < 0) idx = weeks.value.length - 1; // weeks are in date order
+  weekIdx.value = idx;
 }
 
 async function createWeekFromHeader(event: { week?: WeekObj } | null) {
@@ -333,7 +346,7 @@ async function createWeekFromHeader(event: { week?: WeekObj } | null) {
 
   if (created) {
     await carryPatternsToWeek(sourceWeek.week_id, created.week_id, week_end);
-    weekIdx.value = weeks.value.length - 1;
+    weekIdx.value = weeks.value.findIndex((w) => w.week_id === created.week_id);
   }
 }
 

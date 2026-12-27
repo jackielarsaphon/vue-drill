@@ -288,6 +288,25 @@ test.describe('Create next week', () => {
     });
   });
 
+  test('a week renumbered to 1 still comes after the week before it', async ({ page }) => {
+    // As at the new year: the week after Week 52 is given the number 1.
+    await page.getByRole('button', { name: 'Create next week' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'สร้าง Week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 17');
+    const weekId = page.locator('input.mono[type="number"]').first();
+    await weekId.fill('1');
+    await weekId.press('Tab');
+    await expect(weekLabel(page)).toHaveText('Week 1');
+    await expect(page.getByText('Suggested next: 2')).toBeVisible();
+
+    // ‹ › go by date: Week 16, then Week 1.
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(weekLabel(page)).toHaveText('Week 16');
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(weekLabel(page)).toHaveText('Week 1');
+    await expect(weekDates(page)).toHaveText(NEXT_DATES);
+  });
+
   test('the Save plan button at the top says Plan saved when there is nothing to save', async ({ page }) => {
     const activeStep = page.locator('.stepper .step[data-state="active"] .step-label');
     const topButton = page.getByRole('button', { name: /^(save plan|plan saved|saving…)$/i });

@@ -24,6 +24,20 @@ function configuredClient() {
   return sb
 }
 
+function startDay(w: { week_start: string | Date }): string {
+  const d = w.week_start
+  if (d instanceof Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  return String(d ?? '').slice(0, 10)
+}
+
+// Weeks are kept in date order, not Week ID order: Week IDs can start again (Week 52
+// is followed by Week 1), and ‹ › and "the latest week" go by the calendar.
+function inDateOrder(list: Week[]): Week[] {
+  return list.sort((a, b) => startDay(a).localeCompare(startDay(b)))
+}
+
 function mapRow(w: any): Week {
   return {
     week_id:       w.week_id,
@@ -49,12 +63,12 @@ export const useWeeksStore = defineStore('weeks', () => {
         const { data, error: err } = await sb
           .from('tdl_weeks')
           .select('week_id, week_start, week_end, status, plan_source, header_locked')
-          .order('week_id', { ascending: true })
+          .order('week_start', { ascending: true })
         if (err) throw err
-        weeks.value = (data ?? []).map(mapRow)
+        weeks.value = inDateOrder((data ?? []).map(mapRow))
       } else {
         await new Promise((r) => setTimeout(r, 80))
-        weeks.value = (WEEKS as any[]).map((w) => ({ ...w, header_locked: w.header_locked ?? false }))
+        weeks.value = inDateOrder((WEEKS as any[]).map((w) => ({ ...w, header_locked: w.header_locked ?? false })))
       }
     } catch (err: any) {
       error.value = err?.message ?? String(err)
@@ -81,6 +95,7 @@ export const useWeeksStore = defineStore('weeks', () => {
         if (err) throw err
         const created = mapRow(data)
         weeks.value.push(created)
+        inDateOrder(weeks.value)
         return { data: created, error: null }
       } else {
         const week_id = (WEEKS as any[]).reduce((max: number, w: any) => Math.max(max, w.week_id), 0) + 1
@@ -94,6 +109,7 @@ export const useWeeksStore = defineStore('weeks', () => {
         }
         ;(WEEKS as any[]).push(created)
         weeks.value.push({ ...created })
+        inDateOrder(weeks.value)
         return { data: created, error: null }
       }
     } catch (err: any) {

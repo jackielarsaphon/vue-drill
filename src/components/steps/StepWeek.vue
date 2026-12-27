@@ -93,9 +93,11 @@ const patternsStore = usePatternsStore();
 const flash = ref('');
 const saving = ref(false);
 const headerLocked = computed(() => Boolean(props.week.header_locked));
+// One more than the latest week's number. Weeks are in date order and Week IDs may start
+// again (Week 52, then Week 1), so this is not the highest number plus one.
 const nextWeekId = computed(() => {
-  const max = weeksStore.weeks.reduce((m, w) => Math.max(m, w.week_id), 0);
-  return max + 1;
+  const latest = weeksStore.weeks[weeksStore.weeks.length - 1];
+  return latest ? Number(latest.week_id) + 1 : 1;
 });
 
 async function updateWeekId(value) {

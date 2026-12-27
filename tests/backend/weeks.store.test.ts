@@ -19,6 +19,23 @@ test('loads every week, oldest first', async () => {
   expect(store.weeks.map((w) => w.week_id)).toEqual([28, 48, 49]);
 });
 
+test('keeps weeks in date order when the Week ID starts again', async () => {
+  supabase.reset({
+    tdl_weeks: [
+      week(1, '2026-12-26', '2027-01-01'),
+      week(52, '2026-12-19', '2026-12-25'),
+      week(28, '2026-07-11', '2026-07-17'),
+    ],
+  });
+  const store = useWeeksStore();
+  await store.loadAll();
+  expect(store.weeks.map((w) => w.week_id)).toEqual([28, 52, 1]);
+
+  // A week created between two others goes between them.
+  await store.create({ week_start: '2026-07-18', week_end: '2026-07-24' });
+  expect(store.weeks.map((w) => String(w.week_start))).toEqual(['2026-07-11', '2026-07-18', '2026-12-19', '2026-12-26']);
+});
+
 test('confirming the plan stores the week as active, so every user sees it read-only', async () => {
   const store = useWeeksStore();
   await store.loadAll();

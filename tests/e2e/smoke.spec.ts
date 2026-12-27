@@ -5,9 +5,14 @@ const ADMIN_PAGES = [
   { label: 'Data Entry', path: 'data-entry', shows: '.stepper' },
   { label: 'Plan Daily', path: 'plan-daily', shows: '.page-title:text-is("Plan Daily")' },
   { label: 'Dashboards', path: 'dashboards', shows: '.page-title:text-is("Daily Plan vs Actual")' },
-  { label: 'Rigs', path: 'rigs', shows: '.page-title:text-is("Drill Rigs")' },
-  { label: 'Operators', path: 'operators', shows: '.page-title:text-is("Operators")' },
-  { label: 'Reason Codes', path: 'reason-codes', shows: '.page-title:text-is("Reference Codes")' },
+  { label: 'Setting', path: 'setting', shows: '.page-title:text-is("Setting")' },
+];
+
+// Tabs of the Setting page (they used to be menu items): label, old path, the tab's own title.
+const SETTING_TABS = [
+  { tab: 'Rigs', oldPath: 'rigs', title: 'Drill Rigs' },
+  { tab: 'Operators', oldPath: 'operators', title: 'Operators' },
+  { tab: 'Reason Codes', oldPath: 'reason-codes', title: 'Reference Codes' },
 ];
 
 // Dashboard tabs: button label, page title, and how many echarts canvases it draws (0 = SVG/table only).
@@ -41,6 +46,30 @@ test.describe('admin', () => {
       await expect(page.locator(p.shows).first()).toBeVisible();
     });
   }
+
+  test('Setting holds Rigs, Operators and Reason Codes as tabs', async ({ page, signIn }) => {
+    await signIn('admin');
+    await openFromSidebar(page, 'Setting');
+    await expect(page.locator('.seg button')).toHaveText(SETTING_TABS.map((t) => t.tab));
+    // Rigs first.
+    await expect(page.locator('.page-title').nth(1)).toHaveText('Drill Rigs');
+    for (const t of SETTING_TABS) {
+      await page.locator('.seg button', { hasText: t.tab }).click();
+      await expect(page.locator('.page-title').nth(1)).toHaveText(t.title);
+      await expect(page.locator('.seg button[data-active="true"]')).toHaveText(t.tab);
+    }
+  });
+
+  for (const t of SETTING_TABS) {
+    test(`the old ${t.oldPath} link opens Setting on ${t.tab}`, async ({ page, signIn }) => {
+      await signIn('admin');
+      // Within the app, as from a bookmark (a fresh load lands on Data Entry after sign-in).
+      await page.evaluate((p) => history.pushState({}, '', p), `/vue-drill/${t.oldPath}`);
+      await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate')));
+      await expect(page).toHaveURL(new RegExp(`/setting\\?tab=${t.oldPath}$`));
+      await expect(page.locator('.page-title').nth(1)).toHaveText(t.title);
+    });
+  }
 });
 
 test.describe('manager', () => {
@@ -48,7 +77,7 @@ test.describe('manager', () => {
     await signIn('manager');
     await expect(page).toHaveURL(/\/dashboards$/);
     await expect(page.locator('.page-title')).toHaveText('Daily Plan vs Actual');
-    for (const adminOnly of ['Data Entry', 'Plan Daily', 'Rigs', 'Operators', 'Reason Codes']) {
+    for (const adminOnly of ['Data Entry', 'Plan Daily', 'Setting', 'Rigs', 'Operators', 'Reason Codes']) {
       await expect(page.locator('.sb-link').filter({ has: page.getByText(adminOnly, { exact: true }) })).toHaveCount(0);
     }
   });

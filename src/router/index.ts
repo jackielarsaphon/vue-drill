@@ -25,17 +25,15 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['admin'] },
   },
   {
-    path: '/rigs',
-    name: 'Rigs',
-    component: () => import('../pages/RigPage.vue'),
+    path: '/setting',
+    name: 'Setting',
+    component: () => import('../pages/SettingsPage.vue'),
     meta: { roles: ['admin'] },
   },
-  {
-    path: '/operators',
-    name: 'Operators',
-    component: () => import('../pages/OperatorPage.vue'),
-    meta: { roles: ['admin'] },
-  },
+  // Rigs, Operators and Reason Codes are tabs of Setting now; old links open that tab.
+  { path: '/rigs', redirect: { path: '/setting', query: { tab: 'rigs' } } },
+  { path: '/operators', redirect: { path: '/setting', query: { tab: 'operators' } } },
+  { path: '/reason-codes', redirect: { path: '/setting', query: { tab: 'reason-codes' } } },
   {
     path: '/dashboards',
     name: 'Dashboards',
@@ -52,12 +50,6 @@ const routes: RouteRecordRaw[] = [
     path: '/down-time',
     name: 'DownTime',
     component: () => import('../pages/DownTimePage.vue'),
-    meta: { roles: ['admin'] },
-  },
-  {
-    path: '/reason-codes',
-    name: 'ReasonCodes',
-    component: () => import('../pages/ReasonCodePage.vue'),
     meta: { roles: ['admin'] },
   },
 ]

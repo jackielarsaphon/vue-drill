@@ -52,7 +52,6 @@
           <FuelDataView v-if="view === 'fuel-data'" :week="week" />
           <DownTimeView v-if="view === 'down-time'" :week="week" />
           <DownTimeReportView v-if="view === 'dt-report'" :week="week" />
-          <ReasonCodeView v-if="view === 'reason-codes'" />
           <DashboardsView v-if="view === 'dashboards'" v-model:which="dashWhich" :week="week" />
         </template>
         <div v-else-if="role === 'admin'" class="empty-state">
@@ -69,8 +68,7 @@
           :session-role="signedRole"
           @self-role-changed="onSelfRoleChanged"
         />
-        <RigView v-if="view === 'rigs'" />
-        <OperatorView v-if="view === 'operators'" />
+        <SettingsView v-if="view === 'setting'" />
       </div>
     </main>
 
@@ -126,9 +124,7 @@ import UserAccessView from './pages/UserAccessPage.vue';
 import FuelDataView from './pages/FuelDataPage.vue';
 import DownTimeView from './pages/DownTimePage.vue';
 import DownTimeReportView from './pages/DownTimeReportPage.vue';
-import ReasonCodeView from './pages/ReasonCodePage.vue';
-import RigView from './pages/RigPage.vue';
-import OperatorView from './pages/OperatorPage.vue';
+import SettingsView from './pages/SettingsPage.vue';
 
 const weeksStore = useWeeksStore();
 const patternsStore = usePatternsStore();
@@ -143,9 +139,8 @@ const NAV = [
   { id: 'plan-daily', label: 'Plan Daily', roles: ['admin'], tag: '' },
   { id: 'dashboards', label: 'Dashboards', roles: ['admin', 'manager'], tag: '' },
   { id: 'user-access', label: 'User Access', roles: ['manager'], tag: '' },
-  { id: 'rigs', label: 'Rigs', roles: ['admin'], tag: '' },
-  { id: 'operators', label: 'Operators', roles: ['admin'], tag: '' },
-  { id: 'reason-codes', label: 'Reason Codes', roles: ['admin'], tag: '' },
+  // Rigs, Operators and Reason Codes, as tabs of one page.
+  { id: 'setting', label: 'Setting', roles: ['admin'], tag: '' },
 ];
 
 const DEFAULTS = {
@@ -470,6 +465,7 @@ function viewTitle(v: string) {
   if (v === 'data-entry') return 'Data Entry';
   if (v === 'plan-daily') return 'Plan Daily';
   if (v === 'user-access') return 'User Access';
+  if (v === 'setting') return 'Setting';
   return 'Dashboards';
 }
 </script>
